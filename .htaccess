@@ -1,0 +1,8 @@
+Options -Indexes
+
+<FilesMatch "(^\.|\.sql$)">
+    Require all denied
+</FilesMatch>
+
+RewriteEngine On
+RewriteRule (^|/)(config|includes|migrations|\.git)(/|$) - [F,END,NC]
