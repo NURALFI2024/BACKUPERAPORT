@@ -167,6 +167,7 @@ CREATE TABLE IF NOT EXISTS report_level_kkm (
     grade_level TINYINT UNSIGNED NOT NULL,
     academic_period VARCHAR(40) NOT NULL,
     kkm DECIMAL(5,2) NOT NULL,
+    predicate VARCHAR(30) NOT NULL DEFAULT '',
     UNIQUE KEY uq_report_level_kkm_period (grade_level, academic_period)
 ) ENGINE=InnoDB;
 

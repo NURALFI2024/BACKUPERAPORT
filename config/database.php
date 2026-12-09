@@ -76,6 +76,14 @@ function db(): PDO
             if ((int) $studentColumns->fetchColumn() !== 4) {
                 database_unavailable('Student profile columns are missing; apply migrations/20261208_student_profiles.sql to the configured database.');
             }
+            $predicateColumn = $connection->query(
+                "SELECT COUNT(*) FROM information_schema.columns
+                 WHERE table_schema = DATABASE() AND table_name = 'report_level_kkm'
+                   AND column_name = 'predicate'"
+            );
+            if ((int) $predicateColumn->fetchColumn() !== 1) {
+                database_unavailable('Report-level KKM predicate column is missing; apply migrations/20261213_report_level_predicate.sql to the configured database.');
+            }
         } catch (PDOException $exception) {
             database_unavailable($exception->getMessage());
         }
