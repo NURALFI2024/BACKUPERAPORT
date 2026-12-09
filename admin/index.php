@@ -9,6 +9,75 @@ require_once __DIR__ . '/../includes/teacher_profiles.php';
 require_once __DIR__ . '/../includes/student_profiles.php';
 $user = require_role('operator');
 $pdo = db();
+
+function publish_eligible_reports(PDO $pdo, string $period, int $operatorId, ?int $classId = null): array
+{
+    $classFilter = $classId === null ? '' : ' AND s.class_id = :class_id';
+    $statement = $pdo->prepare(
+        'SELECT s.id, s.class_id,
+                (SELECT COUNT(*) FROM class_subjects cs WHERE cs.class_id = s.class_id) AS expected,
+                (SELECT COUNT(DISTINCT cs.subject_id) FROM teaching_assignments a
+                 JOIN class_subjects cs ON cs.class_id = a.class_id AND cs.subject_id = a.subject_id
+                 JOIN grades g ON g.assignment_id = a.id AND g.student_id = s.id
+                 WHERE a.class_id = s.class_id AND g.academic_period = :period AND g.status = \'validated\'
+                   AND g.task_score IS NOT NULL AND g.midterm_score IS NOT NULL
+                   AND g.final_exam_score IS NOT NULL AND TRIM(g.achievement_note) <> \'\') AS completed,
+                (SELECT is_validated FROM report_details d
+                 WHERE d.student_id = s.id AND d.academic_period = :detail_period
+                   AND TRIM(d.character_note) <> \'\' AND TRIM(d.homeroom_note) <> \'\') AS details_validated
+         FROM students s WHERE s.status = \'active\'' . $classFilter
+    );
+    $parameters = ['period' => $period, 'detail_period' => $period];
+    if ($classId !== null) {
+        $parameters['class_id'] = $classId;
+    }
+    $statement->execute($parameters);
+    $eligible = [];
+    $blocked = 0;
+    foreach ($statement->fetchAll() as $row) {
+        if ((int) $row['expected'] > 0
+            && (int) $row['expected'] === (int) $row['completed']
+            && (int) $row['details_validated'] === 1) {
+            $eligible[] = ['student_id' => (int) $row['id'], 'class_id' => (int) $row['class_id']];
+        } else {
+            $blocked++;
+        }
+    }
+    if ($eligible === []) {
+        return ['eligible' => 0, 'blocked' => $blocked, 'classes' => 0];
+    }
+
+    $insert = $pdo->prepare(
+        'INSERT INTO report_cards (student_id, class_id, academic_period, generated_by)
+         VALUES (:student_id, :class_id, :period, :operator_id)
+         ON DUPLICATE KEY UPDATE class_id = VALUES(class_id), status = \'locked\',
+            generated_by = VALUES(generated_by), generated_at = CURRENT_TIMESTAMP'
+    );
+    $pdo->beginTransaction();
+    try {
+        foreach ($eligible as $eligibleStudent) {
+            $insert->execute([
+                'student_id' => $eligibleStudent['student_id'],
+                'class_id' => $eligibleStudent['class_id'],
+                'period' => $period,
+                'operator_id' => $operatorId,
+            ]);
+        }
+        $pdo->commit();
+    } catch (Throwable $exception) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $exception;
+    }
+
+    return [
+        'eligible' => count($eligible),
+        'blocked' => $blocked,
+        'classes' => count(array_unique(array_column($eligible, 'class_id'))),
+    ];
+}
+
 $activeCurriculum = app_setting('active_curriculum', 'Kurikulum Merdeka');
 if (!in_array($activeCurriculum, curriculum_options(), true)) {
     $activeCurriculum = 'Kurikulum Merdeka';
@@ -1415,6 +1484,72 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash('Ekstrakurikuler berhasil ditambahkan.');
             break;
 
+        case 'save_extracurricular_activity':
+            $activityId = (int) ($_POST['activity_id'] ?? 0);
+            $isNewActivity = $activityId === 0;
+            $activityCode = strtoupper(trim((string) ($_POST['activity_code'] ?? '')));
+            $activityName = trim((string) ($_POST['activity_name'] ?? ''));
+            $teacherId = (int) ($_POST['teacher_id'] ?? 0);
+            $period = trim((string) ($_POST['academic_period'] ?? ''));
+            if ($activityCode === '' || strlen($activityCode) > 15 || $activityName === ''
+                || mb_strlen($activityName) > 100 || !in_array($period, academic_periods(), true)) {
+                flash('Periksa kode, nama kegiatan, dan periode ekstrakurikuler.', 'error');
+                break;
+            }
+            if ($teacherId > 0) {
+                $teacherStatement = $pdo->prepare(
+                    'SELECT id FROM users WHERE id = :teacher_id AND role IN (\'guru\', \'wali\') AND is_active = 1'
+                );
+                $teacherStatement->execute(['teacher_id' => $teacherId]);
+                if (!$teacherStatement->fetchColumn()) {
+                    flash('Pilih pembina yang aktif.', 'error');
+                    break;
+                }
+            }
+            $pdo->beginTransaction();
+            if ($activityId > 0) {
+                $statement = $pdo->prepare(
+                    'UPDATE extracurriculars SET activity_code = :code, activity_name = :name WHERE id = :id'
+                );
+                $statement->execute(['code' => $activityCode, 'name' => $activityName, 'id' => $activityId]);
+                if ($statement->rowCount() === 0) {
+                    $exists = $pdo->prepare('SELECT id FROM extracurriculars WHERE id = :id');
+                    $exists->execute(['id' => $activityId]);
+                    if (!$exists->fetchColumn()) {
+                        $pdo->rollBack();
+                        flash('Data ekstrakurikuler tidak ditemukan.', 'error');
+                        break;
+                    }
+                }
+            } else {
+                $statement = $pdo->prepare(
+                    'INSERT INTO extracurriculars (activity_code, activity_name) VALUES (:code, :name)'
+                );
+                $statement->execute(['code' => $activityCode, 'name' => $activityName]);
+                $activityId = (int) $pdo->lastInsertId();
+            }
+            if ($teacherId > 0) {
+                $statement = $pdo->prepare(
+                    'INSERT INTO extracurricular_coordinators (activity_id, teacher_id, academic_period)
+                     VALUES (:activity_id, :teacher_id, :period)
+                     ON DUPLICATE KEY UPDATE teacher_id = VALUES(teacher_id)'
+                );
+                $statement->execute([
+                    'activity_id' => $activityId,
+                    'teacher_id' => $teacherId,
+                    'period' => $period,
+                ]);
+            } else {
+                $statement = $pdo->prepare(
+                    'DELETE FROM extracurricular_coordinators
+                     WHERE activity_id = :activity_id AND academic_period = :period'
+                );
+                $statement->execute(['activity_id' => $activityId, 'period' => $period]);
+            }
+            $pdo->commit();
+            flash($isNewActivity ? 'Ekstrakurikuler berhasil ditambahkan.' : 'Data ekstrakurikuler dan pembina berhasil disimpan.');
+            break;
+
         case 'create_activity_assignment':
             $activityId = (int) ($_POST['activity_id'] ?? 0);
             $teacherId = (int) ($_POST['teacher_id'] ?? 0);
@@ -1581,21 +1716,72 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash('Nilai KKM berhasil disimpan untuk kelas dan periode yang dipilih.');
             break;
 
+        case 'save_level_kkm':
+            $gradeLevel = (int) ($_POST['grade_level'] ?? 0);
+            $period = trim((string) ($_POST['academic_period'] ?? ''));
+            $kkmValues = $_POST['kkm'] ?? [];
+            $predicateValues = $_POST['predicate'] ?? [];
+            $rawKkmValue = is_array($kkmValues) ? ($kkmValues[$gradeLevel] ?? null) : null;
+            $predicateValue = is_array($predicateValues) ? ($predicateValues[$gradeLevel] ?? null) : null;
+            $rawKkm = is_scalar($rawKkmValue) ? trim((string) $rawKkmValue) : '';
+            $predicate = is_scalar($predicateValue) ? trim((string) $predicateValue) : '';
+            if (!in_array($gradeLevel, [7, 8, 9], true)
+                || !in_array($period, academic_periods(), true)
+                || $rawKkm === '' || !is_numeric($rawKkm) || (float) $rawKkm < 0 || (float) $rawKkm > 100
+                || mb_strlen($predicate) > 30) {
+                flash('Tingkat, periode, KKM, atau predikat tidak valid.', 'error');
+                break;
+            }
+            $statement = $pdo->prepare(
+                'SELECT id FROM classes WHERE grade_level = :grade_level AND curriculum = :curriculum LIMIT 1'
+            );
+            $statement->execute([
+                'grade_level' => $gradeLevel,
+                'curriculum' => 'Kurikulum 2013',
+            ]);
+            if (!$statement->fetchColumn()) {
+                flash('KKM tingkat hanya tersedia untuk kelas dengan Kurikulum 2013.', 'error');
+                break;
+            }
+            $statement = $pdo->prepare(
+                'INSERT INTO report_level_kkm (grade_level, academic_period, kkm, predicate)
+                 VALUES (:grade_level, :period, :kkm, :predicate)
+                 ON DUPLICATE KEY UPDATE kkm = VALUES(kkm), predicate = VALUES(predicate)'
+            );
+            $statement->execute([
+                'grade_level' => $gradeLevel,
+                'period' => $period,
+                'kkm' => (float) $rawKkm,
+                'predicate' => $predicate,
+            ]);
+            flash('KKM tingkat berhasil disimpan.');
+            break;
+
         case 'save_report_print_settings':
             $settings = [
                 'report_print_heading' => trim((string) ($_POST['report_print_heading'] ?? '')),
                 'report_print_location' => trim((string) ($_POST['report_print_location'] ?? '')),
                 'report_print_footer' => trim((string) ($_POST['report_print_footer'] ?? '')),
+                'report_print_watermark' => trim((string) ($_POST['report_print_watermark'] ?? '')),
             ];
+            $printDate = trim((string) ($_POST['report_print_date'] ?? ''));
+            $dateParts = $printDate === '' ? [] : explode('-', $printDate);
+            $validPrintDate = $printDate === ''
+                || (preg_match('/^\d{4}-\d{2}-\d{2}$/D', $printDate) === 1
+                    && count($dateParts) === 3 && ctype_digit($dateParts[0]) && ctype_digit($dateParts[1])
+                    && ctype_digit($dateParts[2]) && checkdate((int) $dateParts[1], (int) $dateParts[2], (int) $dateParts[0]));
             if (mb_strlen($settings['report_print_heading']) > 150
                 || mb_strlen($settings['report_print_location']) > 120
-                || mb_strlen($settings['report_print_footer']) > 255) {
-                flash('Pengaturan cetak melewati batas panjang yang diizinkan.', 'error');
+                || mb_strlen($settings['report_print_footer']) > 255
+                || mb_strlen($settings['report_print_watermark']) > 80
+                || !$validPrintDate) {
+                flash('Periksa panjang isian dan format tanggal cetak (YYYY-MM-DD).', 'error');
                 break;
             }
             foreach ($settings as $key => $value) {
                 save_app_setting($key, $value);
             }
+            save_app_setting('report_print_date', $printDate);
             flash('Pengaturan cetak rapor berhasil disimpan.');
             break;
 
@@ -1606,55 +1792,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 flash('Periode akademik tidak valid.', 'error');
                 break;
             }
-            $statement = $pdo->prepare(
-                'SELECT s.id, s.class_id,
-                    (SELECT COUNT(*) FROM class_subjects cs WHERE cs.class_id = s.class_id) AS expected,
-                    (SELECT COUNT(DISTINCT cs.subject_id) FROM teaching_assignments a
-                     JOIN class_subjects cs ON cs.class_id = a.class_id AND cs.subject_id = a.subject_id
-                     JOIN grades g ON g.assignment_id = a.id AND g.student_id = s.id
-                     WHERE a.class_id = s.class_id AND g.academic_period = :period AND g.status = \'validated\'
-                       AND g.task_score IS NOT NULL AND g.midterm_score IS NOT NULL
-                       AND g.final_exam_score IS NOT NULL AND TRIM(g.achievement_note) <> \'\') AS completed,
-                    (SELECT is_validated FROM report_details d
-                     WHERE d.student_id = s.id AND d.academic_period = :detail_period
-                       AND TRIM(d.character_note) <> \'\' AND TRIM(d.homeroom_note) <> \'\') AS details_validated
-                 FROM students s WHERE s.class_id = :class_id AND s.status = \'active\''
-            );
-            $statement->execute(['period' => $period, 'detail_period' => $period, 'class_id' => $classId]);
-            $eligible = [];
-            $blocked = 0;
-            foreach ($statement->fetchAll() as $row) {
-                if ((int) $row['expected'] > 0
-                    && (int) $row['expected'] === (int) $row['completed']
-                    && (int) $row['details_validated'] === 1) {
-                    $eligible[] = ['student_id' => (int) $row['id'], 'class_id' => (int) $row['class_id']];
-                } else {
-                    $blocked++;
-                }
-            }
-            if ($eligible === []) {
+            $publication = publish_eligible_reports($pdo, $period, (int) $user['id'], $classId);
+            if ($publication['eligible'] === 0) {
                 flash('Rapor belum dapat diterbitkan. Pastikan semua nilai sudah divalidasi wali kelas dan data rapor lengkap.', 'error');
                 break;
             }
-            $insert = $pdo->prepare(
-                'INSERT INTO report_cards (student_id, class_id, academic_period, generated_by)
-                 VALUES (:student_id, :class_id, :period, :operator_id)
-                 ON DUPLICATE KEY UPDATE class_id = VALUES(class_id), status = \'locked\',
-                    generated_by = VALUES(generated_by), generated_at = CURRENT_TIMESTAMP'
-            );
-            $pdo->beginTransaction();
-            foreach ($eligible as $eligibleStudent) {
-                $insert->execute([
-                    'student_id' => $eligibleStudent['student_id'],
-                    'class_id' => $eligibleStudent['class_id'],
-                    'period' => $period,
-                    'operator_id' => $user['id'],
-                ]);
+            $message = $publication['eligible'] . ' rapor berhasil diterbitkan dan dikunci.';
+            if ($publication['blocked'] > 0) {
+                $message .= ' ' . $publication['blocked'] . ' siswa belum memenuhi syarat validasi.';
             }
-            $pdo->commit();
-            $message = count($eligible) . ' rapor berhasil diterbitkan dan dikunci.';
-            if ($blocked > 0) {
-                $message .= ' ' . $blocked . ' siswa belum memenuhi syarat validasi.';
+            flash($message);
+            break;
+
+        case 'issue_reports_all':
+            $period = trim((string) ($_POST['academic_period'] ?? ''));
+            if (!in_array($period, academic_periods(), true)) {
+                flash('Periode akademik tidak valid.', 'error');
+                break;
+            }
+            $publication = publish_eligible_reports($pdo, $period, (int) $user['id']);
+            if ($publication['eligible'] === 0) {
+                flash('Belum ada rapor yang memenuhi syarat untuk diterbitkan pada periode ini.', 'error');
+                break;
+            }
+            $message = $publication['eligible'] . ' rapor dari ' . $publication['classes']
+                . ' kelas berhasil diterbitkan dan dikunci.';
+            if ($publication['blocked'] > 0) {
+                $message .= ' ' . $publication['blocked'] . ' siswa belum memenuhi syarat validasi.';
             }
             flash($message);
             break;
@@ -3930,6 +4094,66 @@ render_header($title, $tab, $user);
     <?php
     $classId = (int) ($_GET['class_id'] ?? ($classes[0]['id'] ?? 0));
     $period = (string) ($_GET['period'] ?? $activePeriod);
+    $summaryStatement = $pdo->prepare(
+        'SELECT s.id, s.class_id, c.class_name, c.grade_level, c.major,
+                homeroom.full_name AS homeroom_name,
+                COUNT(DISTINCT cs.subject_id) AS expected,
+                COUNT(DISTINCT CASE WHEN g.status = \'validated\'
+                    AND g.task_score IS NOT NULL AND g.midterm_score IS NOT NULL
+                    AND g.final_exam_score IS NOT NULL AND TRIM(g.achievement_note) <> \'\'
+                    THEN cs.subject_id END) AS completed,
+                MAX(CASE WHEN d.is_validated = 1 AND TRIM(d.character_note) <> \'\'
+                    AND TRIM(d.homeroom_note) <> \'\' THEN 1 ELSE 0 END) AS details_validated,
+                MAX(r.id) AS report_id
+         FROM students s
+         JOIN classes c ON c.id = s.class_id
+         LEFT JOIN users homeroom ON homeroom.id = c.homeroom_id
+         LEFT JOIN class_subjects cs ON cs.class_id = c.id
+         LEFT JOIN teaching_assignments a ON a.class_id = c.id AND a.subject_id = cs.subject_id
+         LEFT JOIN grades g ON g.assignment_id = a.id AND g.student_id = s.id AND g.academic_period = :grade_period
+         LEFT JOIN report_details d ON d.student_id = s.id AND d.academic_period = :detail_period
+         LEFT JOIN report_cards r ON r.student_id = s.id AND r.academic_period = :report_period
+         WHERE s.status = \'active\'
+         GROUP BY s.id, s.class_id, c.class_name, c.grade_level, c.major, homeroom.full_name'
+    );
+    $summaryStatement->execute([
+        'grade_period' => $period,
+        'detail_period' => $period,
+        'report_period' => $period,
+    ]);
+    $summaryStudents = $summaryStatement->fetchAll();
+    $classReportSummary = [];
+    foreach ($classes as $class) {
+        $classReportSummary[(int) $class['id']] = [
+            'class' => $class,
+            'homeroom_name' => '',
+            'student_count' => 0,
+            'ready_count' => 0,
+            'issued_count' => 0,
+            'expected_scores' => 0,
+            'completed_scores' => 0,
+        ];
+    }
+    foreach ($summaryStudents as $studentRow) {
+        $summaryId = (int) $studentRow['class_id'];
+        if (!isset($classReportSummary[$summaryId])) {
+            continue;
+        }
+        $summary = &$classReportSummary[$summaryId];
+        $summary['homeroom_name'] = (string) ($studentRow['homeroom_name'] ?? '');
+        $summary['student_count']++;
+        $summary['expected_scores'] += (int) $studentRow['expected'];
+        $summary['completed_scores'] += (int) $studentRow['completed'];
+        if ((int) $studentRow['expected'] > 0
+            && (int) $studentRow['expected'] === (int) $studentRow['completed']
+            && (int) $studentRow['details_validated'] === 1) {
+            $summary['ready_count']++;
+        }
+        if ($studentRow['report_id'] !== null) {
+            $summary['issued_count']++;
+        }
+        unset($summary);
+    }
     $reportList = [];
     if ($classId > 0 && $period !== '') {
         $statement = $pdo->prepare(
@@ -3957,9 +4181,16 @@ render_header($title, $tab, $user);
         $reportList = $statement->fetchAll();
     }
     ?>
-    <div class="page-heading"><div><h2>Kirim nilai</h2><p>Pantau nilai yang dikirim guru dan terbitkan rapor setelah validasi wali kelas.</p></div></div>
+    <div class="page-heading"><div><h2>Kirim Nilai Rapor</h2></div></div>
     <section class="panel"><div class="panel-head"><div><h3>Periode akademik</h3><p>Tambahkan semester berikutnya untuk memulai input nilai baru.</p></div></div>
         <form method="post" class="toolbar"><input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>"><input type="hidden" name="action" value="create_period"><input type="hidden" name="return_tab" value="report-send"><label>Tahun pelajaran<input name="school_year" placeholder="2027/2028" pattern="\d{4}/\d{4}" required></label><label>Semester<select name="semester"><option>Ganjil</option><option>Genap</option></select></label><button class="button secondary">Buat periode aktif</button></form>
+    </section>
+    <section class="panel">
+        <form method="get" class="toolbar"><input type="hidden" name="tab" value="report-send"><label>Periode<select name="period"><?php foreach ($periods as $periodOption): ?><option value="<?= e($periodOption) ?>" <?= $periodOption === $period ? 'selected' : '' ?>><?= e($periodOption) ?></option><?php endforeach; ?></select></label><button class="button outline">Tampilkan</button></form>
+        <div class="table-wrap"><table><thead><tr><th>#</th><th>KELAS</th><th>WALI KELAS</th><th>JURUSAN</th><th>SEMESTER</th><th>PERSENTASE NILAI</th><th>JUMLAH SISWA</th><th>AKSI</th></tr></thead><tbody>
+        <?php $summaryIndex = 0; foreach ($classReportSummary as $summaryId => $summary): $summaryClass = $summary['class']; $summaryIndex++; $scorePercent = $summary['expected_scores'] > 0 ? 100 * $summary['completed_scores'] / $summary['expected_scores'] : 0; $allIssued = $summary['student_count'] > 0 && $summary['issued_count'] >= $summary['student_count']; ?><tr><td><?= $summaryIndex ?></td><td><?= e($summaryClass['class_name']) ?></td><td><?= e($summary['homeroom_name'] ?: 'Belum ditentukan') ?></td><td><?= e($summaryClass['major']) ?></td><td><?= e(substr($period, 12)) ?></td><td><?= e(number_format($scorePercent, 2, '.', '')) ?>%</td><td><?= (int) $summary['student_count'] ?></td><td><form method="post" style="display:inline"><input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>"><input type="hidden" name="action" value="issue_reports"><input type="hidden" name="return_tab" value="report-send"><input type="hidden" name="class_id" value="<?= (int) $summaryId ?>"><input type="hidden" name="academic_period" value="<?= e($period) ?>"><button class="button primary" <?= $summary['ready_count'] === 0 || $allIssued ? 'disabled' : '' ?>><?= $allIssued ? 'Terkirim' : 'Kirim' ?></button></form> <a class="button outline" href="index.php?tab=report-send&amp;class_id=<?= (int) $summaryId ?>&amp;period=<?= rawurlencode($period) ?>">Rincian</a></td></tr><?php endforeach; ?>
+        <?php if ($classReportSummary === []): ?><tr><td colspan="8" class="empty-state">Belum ada data kelas.</td></tr><?php endif; ?>
+        </tbody></table></div>
     </section>
     <section class="panel">
         <form method="get" class="toolbar"><input type="hidden" name="tab" value="report-send"><label>Rombongan belajar<select name="class_id"><?php foreach ($classes as $class): ?><option value="<?= (int) $class['id'] ?>" <?= (int) $class['id'] === $classId ? 'selected' : '' ?>><?= e($class['class_name']) ?></option><?php endforeach; ?></select></label><label>Periode<select name="period"><?php foreach ($periods as $periodOption): ?><option <?= $periodOption === $period ? 'selected' : '' ?>><?= e($periodOption) ?></option><?php endforeach; ?></select></label><button class="button outline">Tampilkan</button></form>
@@ -3990,8 +4221,31 @@ render_header($title, $tab, $user);
         ]);
         $extracurricularRows = $statement->fetchAll();
     }
+    $coordinatorStatement = $pdo->prepare(
+        'SELECT e.id, e.activity_code, e.activity_name, ec.teacher_id
+         FROM extracurriculars e
+         LEFT JOIN extracurricular_coordinators ec
+           ON ec.activity_id = e.id AND ec.academic_period = :period
+         ORDER BY e.activity_name'
+    );
+    $coordinatorStatement->execute(['period' => $period]);
+    $coordinatorRows = $coordinatorStatement->fetchAll();
     ?>
-    <div class="page-heading"><div><h2>Ekstrakurikuler rapor</h2><p>Kelola kegiatan yang ditampilkan pada rapor tiap siswa.</p></div></div>
+    <div class="page-heading"><div><h2>Data Ekstrakurikuler</h2><p>Kelola kegiatan ekstrakurikuler dan pembina untuk periode terpilih.</p></div></div>
+    <section class="panel">
+        <form method="get" class="toolbar"><input type="hidden" name="tab" value="report-extracurricular"><label>Periode<select name="period"><?php foreach ($periods as $periodOption): ?><option value="<?= e($periodOption) ?>" <?= $periodOption === $period ? 'selected' : '' ?>><?= e($periodOption) ?></option><?php endforeach; ?></select></label><button class="button outline">Tampilkan</button></form>
+        <form method="post" class="toolbar"><input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>"><input type="hidden" name="action" value="save_extracurricular_activity"><input type="hidden" name="return_tab" value="report-extracurricular"><input type="hidden" name="academic_period" value="<?= e($period) ?>"><label>Kode kegiatan<input name="activity_code" maxlength="15" required></label><label>Nama ekstra<input name="activity_name" maxlength="100" required></label><label>Pembina<select name="teacher_id"><option value="0">Belum ditentukan</option><?php foreach ($teachers as $teacher): ?><option value="<?= (int) $teacher['id'] ?>"><?= e($teacher['full_name']) ?></option><?php endforeach; ?></select></label><button class="button primary">Tambah</button></form>
+        <div class="table-wrap"><table><thead><tr><th>NAMA EKSTRA</th><th>PEMBINA</th><th>AKSI</th></tr></thead><tbody>
+        <?php foreach ($coordinatorRows as $row): $editFormId = 'edit-extra-' . (int) $row['id']; $deleteFormId = 'delete-extra-' . (int) $row['id']; ?><tr>
+            <td><form id="<?= e($editFormId) ?>" method="post"><input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>"><input type="hidden" name="action" value="save_extracurricular_activity"><input type="hidden" name="return_tab" value="report-extracurricular"><input type="hidden" name="activity_id" value="<?= (int) $row['id'] ?>"><input type="hidden" name="academic_period" value="<?= e($period) ?>"></form><input form="<?= e($editFormId) ?>" name="activity_code" maxlength="15" value="<?= e($row['activity_code']) ?>" aria-label="Kode kegiatan" required style="width:100px"><input form="<?= e($editFormId) ?>" name="activity_name" maxlength="100" value="<?= e($row['activity_name']) ?>" aria-label="Nama kegiatan" required style="width:min(280px,100%)"></td>
+            <td><select form="<?= e($editFormId) ?>" name="teacher_id"><option value="0">Belum ditentukan</option><?php foreach ($teachers as $teacher): ?><option value="<?= (int) $teacher['id'] ?>" <?= (int) ($row['teacher_id'] ?? 0) === (int) $teacher['id'] ? 'selected' : '' ?>><?= e($teacher['full_name']) ?></option><?php endforeach; ?></select></td>
+            <td><button class="button secondary" form="<?= e($editFormId) ?>">Simpan</button><form id="<?= e($deleteFormId) ?>" method="post" style="display:inline"><input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>"><input type="hidden" name="action" value="delete_activity"><input type="hidden" name="return_tab" value="report-extracurricular"><input type="hidden" name="activity_id" value="<?= (int) $row['id'] ?>"></form><button class="button danger" form="<?= e($deleteFormId) ?>" onclick="return confirm('Hapus kegiatan ini?')">Hapus</button></td>
+        </tr><?php endforeach; ?>
+        <?php if ($coordinatorRows === []): ?><tr><td colspan="3" class="empty-state">Belum ada data ekstrakurikuler.</td></tr><?php endif; ?>
+        </tbody></table></div>
+    </section>
+    <details class="report-print-advanced"><summary>Pengaturan ekstrakurikuler pada rapor per siswa</summary>
+    <div class="page-heading"><div><h2>Ekstrakurikuler pada rapor siswa</h2><p>Kelola kegiatan yang ditampilkan pada rapor tiap siswa.</p></div></div>
     <section class="panel">
         <form method="get" class="toolbar"><input type="hidden" name="tab" value="report-extracurricular"><label>Kelas<select name="class_id"><?php foreach ($classes as $class): ?><option value="<?= (int) $class['id'] ?>" <?= (int) $class['id'] === $classId ? 'selected' : '' ?>><?= e($class['class_name']) ?></option><?php endforeach; ?></select></label><label>Periode<select name="period"><?php foreach ($periods as $periodOption): ?><option value="<?= e($periodOption) ?>" <?= $periodOption === $period ? 'selected' : '' ?>><?= e($periodOption) ?></option><?php endforeach; ?></select></label><button class="button outline">Tampilkan</button></form>
         <div class="table-wrap"><table><thead><tr><th>NIS</th><th>NAMA</th><th>EKSTRAKURIKULER</th><th>VALIDASI</th><th>AKSI</th></tr></thead><tbody>
@@ -4005,10 +4259,22 @@ render_header($title, $tab, $user);
         </tbody></table></div>
         <p class="muted">Perubahan ekstrakurikuler membatalkan validasi rapor siswa; wali kelas perlu memvalidasi ulang sebelum rapor diterbitkan.</p>
     </section>
+    </details>
 <?php elseif ($tab === 'report-kkm'): ?>
     <?php
     $classId = (int) ($_GET['class_id'] ?? ($classes[0]['id'] ?? 0));
     $period = (string) ($_GET['period'] ?? $activePeriod);
+    $levelKkmStatement = $pdo->prepare(
+        'SELECT levels.grade_level, k.kkm, k.predicate
+         FROM (
+             SELECT DISTINCT grade_level FROM classes WHERE curriculum = :curriculum
+         ) AS levels
+         LEFT JOIN report_level_kkm k
+           ON k.grade_level = levels.grade_level AND k.academic_period = :period
+         ORDER BY levels.grade_level'
+    );
+    $levelKkmStatement->execute(['curriculum' => 'Kurikulum 2013', 'period' => $period]);
+    $levelKkmRows = $levelKkmStatement->fetchAll();
     $kkmRows = [];
     if ($classId > 0 && $period !== '') {
         $statement = $pdo->prepare(
@@ -4024,7 +4290,19 @@ render_header($title, $tab, $user);
         $kkmRows = $statement->fetchAll();
     }
     ?>
-    <div class="page-heading"><div><h2>Nilai KKM</h2><p>Atur batas ketuntasan per mata pelajaran, kelas, dan periode.</p></div></div>
+    <div class="page-heading"><div><h2>Data KKM Tingkat</h2><p>Atur nilai ketuntasan dan predikat tiap tingkat untuk Kurikulum 2013.</p></div></div>
+    <section class="panel">
+        <form method="get" class="toolbar"><input type="hidden" name="tab" value="report-kkm"><label>Periode<select name="period"><?php foreach ($periods as $periodOption): ?><option value="<?= e($periodOption) ?>" <?= $periodOption === $period ? 'selected' : '' ?>><?= e($periodOption) ?></option><?php endforeach; ?></select></label><button class="button outline">Tampilkan</button></form>
+        <?php if ($levelKkmRows === []): ?><div class="notice">Belum ada tingkat dengan rombongan belajar Kurikulum 2013.</div><?php else: ?>
+        <form method="post"><input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>"><input type="hidden" name="action" value="save_level_kkm"><input type="hidden" name="return_tab" value="report-kkm"><input type="hidden" name="academic_period" value="<?= e($period) ?>">
+            <div class="table-wrap"><table><thead><tr><th>NOMOR</th><th>TINGKATAN</th><th>KKM</th><th>PREDIKAT</th><th>AKSI</th></tr></thead><tbody>
+            <?php foreach ($levelKkmRows as $index => $row): $gradeLevel = (int) $row['grade_level']; ?><tr><td><?= $index + 1 ?></td><td><?= e($gradeLabels[$gradeLevel] ?? (string) $gradeLevel) ?></td><td><input type="number" min="0" max="100" step="0.01" name="kkm[<?= $gradeLevel ?>]" value="<?= e($row['kkm']) ?>" required style="width:120px"></td><td><input name="predicate[<?= $gradeLevel ?>]" maxlength="30" value="<?= e($row['predicate'] ?? '') ?>" aria-label="Predikat tingkat <?= e($gradeLabels[$gradeLevel] ?? (string) $gradeLevel) ?>" style="width:120px"></td><td><button class="button primary" name="grade_level" value="<?= $gradeLevel ?>">Simpan</button></td></tr><?php endforeach; ?>
+            </tbody></table></div>
+        </form>
+        <?php endif; ?>
+    </section>
+    <details class="report-print-advanced"><summary>Pengaturan lanjutan: KKM mata pelajaran</summary>
+    <div class="page-heading"><div><h2>KKM Mata Pelajaran</h2><p>Pengaturan lanjutan untuk batas ketuntasan per kelas dan periode.</p></div></div>
     <section class="panel">
         <form method="get" class="toolbar"><input type="hidden" name="tab" value="report-kkm"><label>Kelas<select name="class_id"><?php foreach ($classes as $class): ?><option value="<?= (int) $class['id'] ?>" <?= (int) $class['id'] === $classId ? 'selected' : '' ?>><?= e($class['class_name']) ?></option><?php endforeach; ?></select></label><label>Periode<select name="period"><?php foreach ($periods as $periodOption): ?><option value="<?= e($periodOption) ?>" <?= $periodOption === $period ? 'selected' : '' ?>><?= e($periodOption) ?></option><?php endforeach; ?></select></label><button class="button outline">Tampilkan</button></form>
         <form method="post"><input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>"><input type="hidden" name="action" value="save_kkm"><input type="hidden" name="return_tab" value="report-kkm"><input type="hidden" name="class_id" value="<?= $classId ?>"><input type="hidden" name="academic_period" value="<?= e($period) ?>">
@@ -4035,18 +4313,45 @@ render_header($title, $tab, $user);
             <?php if ($kkmRows !== []): ?><div class="form-actions"><button class="button primary">Simpan KKM</button></div><?php endif; ?>
         </form>
     </section>
+    </details>
 <?php elseif ($tab === 'report-settings'): ?>
-    <div class="page-heading"><div><h2>Pengaturan cetak</h2><p>Atur judul, lokasi tanda tangan, dan catatan kaki rapor.</p></div></div>
-    <section class="panel"><div class="panel-head"><div><h3>Identitas cetak rapor</h3><p>Nama dan alamat madrasah tetap mengikuti Profil Madrasah.</p></div></div>
+    <div class="page-heading"><div><h2>Pengaturan Cetak Rapor</h2></div></div>
+    <section class="panel">
         <form method="post"><input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>"><input type="hidden" name="action" value="save_report_print_settings"><input type="hidden" name="return_tab" value="report-settings">
-            <div class="form-grid"><label class="span-2">Judul rapor<input name="report_print_heading" maxlength="150" value="<?= e(app_setting('report_print_heading', 'RAPOR PESERTA DIDIK')) ?>"></label><label>Lokasi tanda tangan<input name="report_print_location" maxlength="120" value="<?= e(app_setting('report_print_location')) ?>" placeholder="Kabupaten / Kota"></label><label class="span-2">Catatan kaki<textarea name="report_print_footer" maxlength="255" rows="3"><?= e(app_setting('report_print_footer')) ?></textarea></label></div>
-            <div class="form-actions"><button class="button primary">Simpan pengaturan cetak</button><a class="button outline" href="index.php?tab=profile">Buka Profil Madrasah</a></div>
+            <div class="form-grid"><label>Tempat Cetak<input name="report_print_location" maxlength="120" value="<?= e(app_setting('report_print_location')) ?>" placeholder="Nama kabupaten atau kecamatan"><small>Isi dengan nama kabupaten atau kecamatan.</small></label><label>Tanggal Cetak<input type="date" name="report_print_date" value="<?= e(app_setting('report_print_date', date('Y-m-d'))) ?>" required><small>Tanggal yang ditampilkan pada rapor cetak.</small></label><label class="span-2">Watermark<input name="report_print_watermark" maxlength="80" value="<?= e(app_setting('report_print_watermark', $schoolProfile['school_name'])) ?>" placeholder="Nama madrasah"><small>Kosongkan jika tidak ingin menggunakan watermark.</small></label></div>
+            <details class="report-print-advanced"><summary>Pengaturan tambahan</summary><div class="form-grid"><label class="span-2">Judul rapor<input name="report_print_heading" maxlength="150" value="<?= e(app_setting('report_print_heading', 'RAPOR PESERTA DIDIK')) ?>"></label><label class="span-2">Catatan kaki<textarea name="report_print_footer" maxlength="255" rows="3"><?= e(app_setting('report_print_footer')) ?></textarea></label></div></details>
+            <div class="form-actions"><button class="button primary">Simpan</button></div>
         </form>
     </section>
 <?php elseif ($tab === 'report-average'): ?>
     <?php
     $classId = (int) ($_GET['class_id'] ?? ($classes[0]['id'] ?? 0));
     $period = (string) ($_GET['period'] ?? $activePeriod);
+    $averageSummary = $pdo->query(
+        'SELECT p.period_name, p.school_year, p.semester,
+                COUNT(DISTINCT averages.student_id) AS student_count,
+                ROUND(AVG(averages.student_average), 2) AS average_score,
+                ROUND(MAX(averages.student_average), 2) AS max_score,
+                ROUND(MIN(averages.student_average), 2) AS min_score,
+                COALESCE(MAX(report_counts.sent_count), 0) AS sent_count
+         FROM academic_periods p
+         LEFT JOIN (
+             SELECT g.academic_period, g.student_id,
+                    AVG((COALESCE(g.task_score, 0) + COALESCE(g.midterm_score, 0) + COALESCE(g.final_exam_score, 0)) /
+                        NULLIF((g.task_score IS NOT NULL) + (g.midterm_score IS NOT NULL) + (g.final_exam_score IS NOT NULL), 0)
+                    ) AS student_average
+             FROM grades g
+             JOIN students s ON s.id = g.student_id AND s.status = \'active\'
+             WHERE g.status IN (\'validated\', \'locked\')
+             GROUP BY g.academic_period, g.student_id
+         ) AS averages ON averages.academic_period = p.period_name
+         LEFT JOIN (
+             SELECT academic_period, COUNT(DISTINCT student_id) AS sent_count
+             FROM report_cards GROUP BY academic_period
+         ) AS report_counts ON report_counts.academic_period = p.period_name
+         GROUP BY p.id, p.period_name, p.school_year, p.semester
+         ORDER BY p.school_year DESC, FIELD(p.semester, \'Ganjil\', \'Genap\'), p.id DESC'
+    )->fetchAll();
     $averageRows = [];
     if ($classId > 0 && $period !== '') {
         $statement = $pdo->prepare(
@@ -4055,23 +4360,41 @@ render_header($title, $tab, $user);
                         (COALESCE(g.task_score, 0) + COALESCE(g.midterm_score, 0) + COALESCE(g.final_exam_score, 0)) /
                         NULLIF((g.task_score IS NOT NULL) + (g.midterm_score IS NOT NULL) + (g.final_exam_score IS NOT NULL), 0)
                     ), 1) AS average_score,
-                    AVG(k.kkm) AS kkm
+                    COALESCE(AVG(k.kkm), MAX(level_kkm.kkm)) AS kkm
              FROM students s
+             JOIN classes c ON c.id = s.class_id
              JOIN teaching_assignments a ON a.class_id = s.class_id
              JOIN subjects sub ON sub.id = a.subject_id
              JOIN grades g ON g.assignment_id = a.id AND g.student_id = s.id
              LEFT JOIN class_subject_kkm k
                ON k.class_id = s.class_id AND k.subject_id = sub.id AND k.academic_period = :kkm_period
+             LEFT JOIN report_level_kkm level_kkm
+               ON level_kkm.grade_level = c.grade_level AND level_kkm.academic_period = :level_period
+                  AND c.curriculum = \'Kurikulum 2013\'
              WHERE s.class_id = :class_id AND s.status = \'active\'
                AND g.academic_period = :grade_period AND g.status IN (\'validated\', \'locked\')
              GROUP BY s.id, sub.id
              ORDER BY s.full_name, sub.subject_name'
         );
-        $statement->execute(['kkm_period' => $period, 'class_id' => $classId, 'grade_period' => $period]);
+        $statement->execute([
+            'kkm_period' => $period,
+            'level_period' => $period,
+            'class_id' => $classId,
+            'grade_period' => $period,
+        ]);
         $averageRows = $statement->fetchAll();
     }
     ?>
-    <div class="page-heading"><div><h2>Rata-rata rapor</h2><p>Nilai akhir mengikuti perhitungan rata-rata asesmen yang digunakan pada rapor siswa.</p></div></div>
+    <div class="page-heading"><div><h2>Kirim Rata-Rata Nilai Rapor</h2></div></div>
+    <section class="panel">
+        <div class="panel-head"><div><h3>Ringkasan nilai per semester</h3></div><form method="post"><input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>"><input type="hidden" name="action" value="issue_reports_all"><input type="hidden" name="return_tab" value="report-average"><input type="hidden" name="academic_period" value="<?= e($period) ?>"><button class="button primary" onclick="return confirm('Terbitkan dan kunci semua rapor yang siap pada periode terpilih?')">Kirim Semua</button></form></div>
+        <form method="get" class="toolbar"><input type="hidden" name="tab" value="report-average"><label>Periode untuk kirim semua<select name="period"><?php foreach ($periods as $periodOption): ?><option value="<?= e($periodOption) ?>" <?= $periodOption === $period ? 'selected' : '' ?>><?= e($periodOption) ?></option><?php endforeach; ?></select></label><button class="button outline">Pilih Periode</button></form>
+        <div class="table-wrap"><table><thead><tr><th>#</th><th>TAHUN AJARAN</th><th>SEMESTER</th><th>JUMLAH SISWA</th><th>RATA-RATA NILAI</th><th>NILAI MAX</th><th>NILAI MIN</th><th>STATUS</th><th>AKSI</th></tr></thead><tbody>
+        <?php foreach ($averageSummary as $index => $summary): $summaryReady = (int) $summary['student_count'] > 0 && (int) $summary['sent_count'] >= (int) $summary['student_count']; ?><tr><td><?= $index + 1 ?></td><td><?= e($summary['school_year']) ?></td><td><?= e($summary['semester']) ?></td><td><?= (int) $summary['student_count'] ?></td><td><?= $summary['average_score'] !== null ? e(number_format((float) $summary['average_score'], 2, ',', '.')) : '—' ?></td><td><?= $summary['max_score'] !== null ? e(number_format((float) $summary['max_score'], 2, ',', '.')) : '—' ?></td><td><?= $summary['min_score'] !== null ? e(number_format((float) $summary['min_score'], 2, ',', '.')) : '—' ?></td><td><span class="badge <?= $summaryReady ? 'green' : 'amber' ?>"><?= $summaryReady ? 'Terkirim' : 'Belum dikirim' ?></span></td><td><form method="post"><input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>"><input type="hidden" name="action" value="issue_reports_all"><input type="hidden" name="return_tab" value="report-average"><input type="hidden" name="academic_period" value="<?= e($summary['period_name']) ?>"><button class="button secondary" onclick="return confirm('Terbitkan dan kunci rapor yang siap pada periode ini?')" <?= $summaryReady ? 'disabled' : '' ?>>Kirim</button></form></td></tr><?php endforeach; ?>
+        <?php if ($averageSummary === []): ?><tr><td colspan="9" class="empty-state">Belum ada periode akademik.</td></tr><?php endif; ?>
+        </tbody></table></div>
+    </section>
+    <div class="page-heading"><div><h2>Rincian rata-rata per kelas</h2><p>Perbandingan nilai akhir dan KKM mata pelajaran.</p></div></div>
     <section class="panel"><form method="get" class="toolbar"><input type="hidden" name="tab" value="report-average"><label>Kelas<select name="class_id"><?php foreach ($classes as $class): ?><option value="<?= (int) $class['id'] ?>" <?= (int) $class['id'] === $classId ? 'selected' : '' ?>><?= e($class['class_name']) ?></option><?php endforeach; ?></select></label><label>Periode<select name="period"><?php foreach ($periods as $periodOption): ?><option value="<?= e($periodOption) ?>" <?= $periodOption === $period ? 'selected' : '' ?>><?= e($periodOption) ?></option><?php endforeach; ?></select></label><button class="button outline">Tampilkan</button></form>
         <div class="table-wrap"><table><thead><tr><th>NIS</th><th>NAMA</th><th>MATA PELAJARAN</th><th>RATA-RATA</th><th>STATUS KKM</th></tr></thead><tbody>
         <?php foreach ($averageRows as $row): $score = $row['average_score'] !== null ? (float) $row['average_score'] : null; $kkm = $row['kkm'] !== null ? (float) $row['kkm'] : null; ?><tr><td><?= e($row['nis']) ?></td><td><?= e($row['full_name']) ?></td><td class="name-cell"><?= e($row['subject_name']) ?></td><td><?= $score !== null ? e(number_format($score, 1, ',', '.')) : '—' ?></td><td><?php if ($kkm === null): ?><span class="badge gray">KKM belum diatur</span><?php else: ?><span class="badge <?= $score !== null && $score >= $kkm ? 'green' : 'amber' ?>"><?= $score !== null && $score >= $kkm ? 'Tuntas' : 'Belum tuntas' ?></span><?php endif; ?></td></tr><?php endforeach; ?>
@@ -4080,7 +4403,20 @@ render_header($title, $tab, $user);
     </section>
 <?php elseif ($tab === 'report-status'): ?>
     <?php
-    $classId = (int) ($_GET['class_id'] ?? ($classes[0]['id'] ?? 0));
+    $requestedStatusGrade = $_GET['grade_level'] ?? '';
+    $statusGrade = is_string($requestedStatusGrade) && in_array($requestedStatusGrade, ['7', '8', '9'], true)
+        ? (int) $requestedStatusGrade
+        : 0;
+    $statusClasses = array_values(array_filter(
+        $classes,
+        static function (array $class) use ($statusGrade): bool {
+            return $statusGrade > 0 && (int) $class['grade_level'] === $statusGrade;
+        }
+    ));
+    $classId = (int) ($_GET['class_id'] ?? 0);
+    if ($statusGrade === 0 || !in_array($classId, array_column($statusClasses, 'id'), false)) {
+        $classId = 0;
+    }
     $period = (string) ($_GET['period'] ?? $activePeriod);
     $statusRows = [];
     if ($classId > 0 && $period !== '') {
@@ -4106,12 +4442,14 @@ render_header($title, $tab, $user);
         $statusRows = $statement->fetchAll();
     }
     ?>
-    <div class="page-heading"><div><h2>Status nilai</h2><p>Pantau kelengkapan nilai per mata pelajaran dan guru.</p></div></div>
-    <section class="panel"><form method="get" class="toolbar"><input type="hidden" name="tab" value="report-status"><label>Kelas<select name="class_id"><?php foreach ($classes as $class): ?><option value="<?= (int) $class['id'] ?>" <?= (int) $class['id'] === $classId ? 'selected' : '' ?>><?= e($class['class_name']) ?></option><?php endforeach; ?></select></label><label>Periode<select name="period"><?php foreach ($periods as $periodOption): ?><option value="<?= e($periodOption) ?>" <?= $periodOption === $period ? 'selected' : '' ?>><?= e($periodOption) ?></option><?php endforeach; ?></select></label><button class="button outline">Tampilkan</button></form>
+    <div class="page-heading"><div><h2>Status Nilai</h2></div></div>
+    <section class="panel"><form method="get" class="toolbar"><input type="hidden" name="tab" value="report-status"><label>Tingkat<select name="grade_level"><option value="">--Pilih--</option><?php foreach ($gradeLabels as $grade => $label): ?><option value="<?= $grade ?>" <?= $grade === $statusGrade ? 'selected' : '' ?>><?= e($label) ?></option><?php endforeach; ?></select></label><label>Kelas<select name="class_id" <?= $statusGrade === 0 ? 'disabled' : '' ?>><option value="">Semua kelas</option><?php foreach ($statusClasses as $class): ?><option value="<?= (int) $class['id'] ?>" <?= (int) $class['id'] === $classId ? 'selected' : '' ?>><?= e($class['class_name']) ?></option><?php endforeach; ?></select></label><label>Periode<select name="period"><?php foreach ($periods as $periodOption): ?><option value="<?= e($periodOption) ?>" <?= $periodOption === $period ? 'selected' : '' ?>><?= e($periodOption) ?></option><?php endforeach; ?></select></label><button class="button outline">Tampilkan</button></form>
+        <?php if ($statusGrade === 0): ?><div class="notice warning">Silakan pilih tingkat</div><?php elseif ($classId === 0): ?><div class="notice warning">Silakan pilih kelas</div><?php else: ?>
         <div class="table-wrap"><table><thead><tr><th>MATA PELAJARAN</th><th>GURU</th><th>SISWA</th><th>DRAFT</th><th>DIKIRIM</th><th>VALID</th><th>TERKUNCI</th><th>STATUS</th></tr></thead><tbody>
         <?php foreach ($statusRows as $row): $received = (int) $row['submitted_count'] + (int) $row['validated_count'] + (int) $row['locked_count']; ?><tr><td class="name-cell"><?= e($row['subject_name']) ?></td><td><?= e($row['teacher_name'] ?? 'Belum ditugaskan') ?></td><td><?= $row['assignment_id'] ? $received . ' / ' . (int) $row['student_count'] : '—' ?></td><td><?= (int) $row['draft_count'] ?></td><td><?= (int) $row['submitted_count'] ?></td><td><?= (int) $row['validated_count'] ?></td><td><?= (int) $row['locked_count'] ?></td><td><span class="badge <?= !$row['assignment_id'] ? 'red' : ($received >= (int) $row['student_count'] && (int) $row['student_count'] > 0 ? 'green' : 'amber') ?>"><?= !$row['assignment_id'] ? 'Belum ditugaskan' : ($received >= (int) $row['student_count'] && (int) $row['student_count'] > 0 ? 'Lengkap' : 'Menunggu') ?></span></td></tr><?php endforeach; ?>
         <?php if ($statusRows === []): ?><tr><td colspan="8" class="empty-state">Belum ada mata pelajaran pada kelas ini.</td></tr><?php endif; ?>
         </tbody></table></div>
+        <?php endif; ?>
     </section>
 <?php elseif ($tab === 'report-print'): ?>
     <?php
@@ -4160,12 +4498,15 @@ render_header($title, $tab, $user);
     $printHeading = app_setting('report_print_heading', 'RAPOR PESERTA DIDIK');
     $printLocation = app_setting('report_print_location');
     $printFooter = app_setting('report_print_footer');
+    $printDate = app_setting('report_print_date');
+    $printWatermark = app_setting('report_print_watermark', $schoolProfile['school_name']);
     ?>
     <div class="page-heading no-print"><div><h2>Cetak rapor</h2><p>Pratinjau cetak hanya tersedia untuk rapor yang sudah diterbitkan.</p></div><button type="button" class="button primary" onclick="window.print()" <?= $printStudents === [] ? 'disabled' : '' ?>>Cetak / Simpan PDF</button></div>
     <section class="panel no-print"><form method="get" class="toolbar"><input type="hidden" name="tab" value="report-print"><label>Kelas<select name="class_id"><?php foreach ($classes as $class): ?><option value="<?= (int) $class['id'] ?>" <?= (int) $class['id'] === $classId ? 'selected' : '' ?>><?= e($class['class_name']) ?></option><?php endforeach; ?></select></label><label>Periode<select name="period"><?php foreach ($periods as $periodOption): ?><option value="<?= e($periodOption) ?>" <?= $periodOption === $period ? 'selected' : '' ?>><?= e($periodOption) ?></option><?php endforeach; ?></select></label><button class="button outline">Tampilkan</button></form></section>
     <?php if ($printStudents === []): ?><div class="notice no-print">Belum ada rapor terbit untuk kelas dan periode yang dipilih. Gunakan menu Kirim Nilai setelah semua syarat validasi terpenuhi.</div><?php endif; ?>
     <?php foreach ($printStudents as $printStudent): ?>
         <article class="report-paper operator-report-paper">
+            <?php if ($printWatermark !== ''): ?><div class="report-watermark" aria-hidden="true"><?= e($printWatermark) ?></div><?php endif; ?>
             <header class="report-head"><p>MADRASAH TSANAWIYAH</p><h2><?= e($schoolProfile['school_name']) ?></h2><p><?= e(implode(' · ', array_filter([$schoolProfile['address'], $schoolProfile['district'], $schoolProfile['regency'], $schoolProfile['province']])) ?: 'Alamat madrasah belum diatur') ?></p><h2><?= e($printHeading) ?></h2><p><?= e($activeCurriculum) ?> · Tahun Pelajaran <?= e(substr($period, 0, 9)) ?></p></header>
             <div class="report-meta"><div><span>Nama peserta didik</span><br><b><?= e($printStudent['full_name']) ?></b></div><div><span>NIS</span><br><b><?= e($printStudent['nis']) ?></b></div><div><span>Kelas</span><br><b><?= e($printStudent['class_name']) ?></b></div><div><span>Periode</span><br><b><?= e($period) ?></b></div></div>
             <section class="panel"><div class="panel-head"><div><h3>Capaian hasil belajar</h3></div></div><div class="table-wrap"><table><thead><tr><th>NO</th><th>MATA PELAJARAN</th><th>TUGAS</th><th>PTS</th><th>PAS</th><th>NILAI AKHIR</th><th>CAPAIAN</th></tr></thead><tbody>
@@ -4173,7 +4514,7 @@ render_header($title, $tab, $user);
             </tbody></table></div></section>
             <div class="report-meta"><div><span>Sakit</span><br><b><?= (int) ($printStudent['attendance_sick'] ?? 0) ?> hari</b></div><div><span>Izin</span><br><b><?= (int) ($printStudent['attendance_permit'] ?? 0) ?> hari</b></div><div><span>Tanpa keterangan</span><br><b><?= (int) ($printStudent['attendance_absent'] ?? 0) ?> hari</b></div><div><span>Ekstrakurikuler</span><br><b><?= e($printStudent['extracurricular'] ?: '—') ?></b></div></div>
             <p><b>Perkembangan karakter</b><br><?= nl2br(e($printStudent['character_note'] ?? '')) ?></p><p><b>Catatan wali kelas</b><br><?= nl2br(e($printStudent['homeroom_note'] ?? '')) ?></p>
-            <div class="report-meta operator-signature"><div><span><?= e($printLocation ?: ($schoolProfile['district'] ?: $schoolProfile['regency'])) ?>, <?= e(date('d F Y', strtotime($printStudent['generated_at']))) ?></span><br><b>Kepala Madrasah</b><br><br><br><b><?= e($schoolProfile['headmaster_name'] ?: ' ') ?></b><br><span><?= e($schoolProfile['headmaster_employee_number']) ?></span></div></div>
+            <div class="report-meta operator-signature"><div><span><?= e($printLocation ?: ($schoolProfile['district'] ?: $schoolProfile['regency'])) ?>, <?= e(date('d F Y', strtotime($printDate ?: $printStudent['generated_at']))) ?></span><br><b>Kepala Madrasah</b><br><br><br><b><?= e($schoolProfile['headmaster_name'] ?: ' ') ?></b><br><span><?= e($schoolProfile['headmaster_employee_number']) ?></span></div></div>
             <?php if ($printFooter !== ''): ?><p class="muted operator-report-footer"><?= e($printFooter) ?></p><?php endif; ?>
         </article>
     <?php endforeach; ?>
