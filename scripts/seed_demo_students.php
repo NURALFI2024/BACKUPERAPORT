@@ -145,7 +145,6 @@ try {
             (nis, nisn, full_name, gender, birth_place, birth_date, class_id, user_id)
          VALUES (:nis, :nisn, :full_name, :gender, :birth_place, :birth_date, :class_id, :user_id)'
     );
-    $passwordHash = password_hash('ContohRdm123!', PASSWORD_DEFAULT);
     $addedCount = 0;
     $classCounts = [];
 
@@ -171,7 +170,7 @@ try {
             }
 
             $studentNumber = ($classPosition * 4) + $slot + 1;
-            $username = sprintf('contoh_siswa_%03d', $studentNumber);
+            $username = $name;
             $nis = sprintf('CONTOH-NIS-%03d', $studentNumber);
             $nisn = sprintf('CONTOH-NISN-%03d', $studentNumber);
 
@@ -183,7 +182,7 @@ try {
 
             $createUser->execute([
                 'username' => $username,
-                'password_hash' => $passwordHash,
+                'password_hash' => password_hash($name, PASSWORD_DEFAULT),
                 'full_name' => $name,
             ]);
             $createStudent->execute([

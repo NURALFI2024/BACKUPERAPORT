@@ -544,10 +544,6 @@ SELECT student.id, '2026/2027 - Ganjil', MOD(student.id, 3), MOD(student.id, 2),
 FROM students AS student
 JOIN classes AS class ON class.id = student.class_id;
 
-INSERT IGNORE INTO report_cards (student_id, academic_period, generated_by)
-SELECT student.id, '2026/2027 - Ganjil', (SELECT id FROM users WHERE username='operator')
-FROM students AS student;
-
 INSERT IGNORE INTO p5_projects (class_id, academic_period, theme, project_name, description)
 SELECT id, '2026/2027 - Ganjil', 'Gaya Hidup Berkelanjutan',
        'Madrasah Hijau', 'Membiasakan pengelolaan sampah dan perawatan lingkungan madrasah.'
