@@ -2,13 +2,22 @@
 declare(strict_types=1);
 require __DIR__ . '/../config/database.php';
 require __DIR__ . '/../includes/layout.php';
-require __DIR__ . '/../includes/backup.php';
 require_once __DIR__ . '/../includes/curriculum.php';
 require_once __DIR__ . '/../includes/subjects.php';
 require_once __DIR__ . '/../includes/teacher_profiles.php';
 require_once __DIR__ . '/../includes/student_profiles.php';
 $user = require_role('operator');
 $pdo = db();
+
+/** "2026/2027 - Genap" => "2026/2027"; null jika format tahun ajaran tidak valid. */
+function school_year_from_period(string $period): ?string
+{
+    if (!preg_match('/^(\d{4})\/(\d{4})(?!\d)/', $period, $match) || (int) $match[2] !== (int) $match[1] + 1) {
+        return null;
+    }
+
+    return $match[1] . '/' . $match[2];
+}
 
 function publish_eligible_reports(PDO $pdo, string $period, int $operatorId, ?int $classId = null): array
 {
@@ -87,7 +96,7 @@ $validTabs = [
     'dashboard', 'profile', 'students', 'student-promotion', 'student-transfer', 'student-history', 'student-alumni',
     'staff', 'teaching', 'classes', 'subjects', 'lembaga-settings', 'activities', 'reports',
     'report-extracurricular', 'report-send', 'report-kkm', 'report-settings', 'report-average', 'report-status',
-    'report-print', 'accounts', 'backup',
+    'report-print', 'accounts',
 ];
 if (!in_array($tab, $validTabs, true)) {
     $tab = 'dashboard';
@@ -391,15 +400,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $name = trim((string) ($_POST['full_name'] ?? ''));
             $nis = trim((string) ($_POST['nis'] ?? ''));
             $nisn = trim((string) ($_POST['nisn'] ?? ''));
+            $username = trim((string) ($_POST['username'] ?? ''));
             $gender = (string) ($_POST['gender'] ?? '');
             $birthPlace = trim((string) ($_POST['birth_place'] ?? ''));
             $birthDate = trim((string) ($_POST['birth_date'] ?? ''));
             $newPassword = (string) ($_POST['new_password'] ?? '');
             if ($name === '' || mb_strlen($name) > 120 || $nis === '' || strlen($nis) > 30
-                || strlen($nisn) > 30 || !in_array($gender, ['L', 'P'], true)
+                || strlen($nisn) > 30 || strlen($username) > 40 || !in_array($gender, ['L', 'P'], true)
                 || mb_strlen($birthPlace) > 100 || !teacher_birth_date_is_valid($birthDate)
                 || ($newPassword !== '' && (strlen($newPassword) < 8 || strlen($newPassword) > 72))) {
-                flash('Periksa nama, NIS/NISN, jenis kelamin, tanggal lahir, dan kata sandi baru (8–72 karakter).', 'error');
+                flash('Periksa nama, NIS/NISN, nama pengguna, jenis kelamin, tanggal lahir, dan kata sandi baru (8–72 karakter).', 'error');
                 break;
             }
             $statement = $pdo->prepare(
@@ -409,6 +419,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $student = $statement->fetch();
             if (!$student) {
                 flash('Data siswa tidak ditemukan.', 'error');
+                break;
+            }
+            if ($student['user_id'] && $username === '') {
+                flash('Nama pengguna wajib diisi untuk akun siswa.', 'error');
                 break;
             }
             try {
@@ -435,9 +449,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ]);
             if ($student['user_id']) {
                 $statement = $pdo->prepare(
-                    'UPDATE users SET full_name = :name WHERE id = :id AND role = \'siswa\''
+                    'UPDATE users SET username = :username, full_name = :name
+                     WHERE id = :id AND role = \'siswa\''
                 );
-                $statement->execute(['name' => $name, 'id' => $student['user_id']]);
+                $statement->execute([
+                    'username' => $username,
+                    'name' => $name,
+                    'id' => $student['user_id'],
+                ]);
                 if ($newPassword !== '') {
                     $statement = $pdo->prepare(
                         'UPDATE users SET password_hash = :password_hash WHERE id = :id AND role = \'siswa\''
@@ -594,17 +613,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         case 'graduate_students':
             $studentIds = $_POST['student_ids'] ?? [];
-            $graduationYear = trim((string) ($_POST['graduation_year'] ?? ''));
             $period = trim((string) ($_POST['academic_period'] ?? ''));
+            $note = trim((string) ($_POST['note'] ?? ''));
+            $sourceClassId = (int) ($_POST['source_class_id'] ?? 0);
             if (!is_array($studentIds) || $studentIds === []
-                || !preg_match('/^\d{4}\/\d{4}$/D', $graduationYear)
-                || !in_array($period, $periods ?? academic_periods(), true)) {
-                flash('Pilih siswa kelas IX dan lengkapi tahun kelulusan serta periode.', 'error');
+                || !in_array($period, $periods ?? academic_periods(), true)
+                || mb_strlen($note) > 200) {
+                flash('Pilih siswa kelas IX, periode, dan catatan (maksimal 200 karakter).', 'error');
                 break;
             }
-            [$graduationStart, $graduationEnd] = array_map('intval', explode('/', $graduationYear));
-            if ($graduationEnd !== $graduationStart + 1) {
-                flash('Tahun kelulusan harus berurutan, misalnya 2026/2027.', 'error');
+            // Tahun kelulusan selalu mengikuti tahun ajaran periode yang dipilih.
+            $graduationYear = school_year_from_period($period);
+            if ($graduationYear === null) {
+                flash('Format tahun ajaran pada periode tidak valid (contoh: 2026/2027 - Genap).', 'error');
                 break;
             }
             $ids = [];
@@ -624,22 +645,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             $graduateQuery = $pdo->prepare(
                 'SELECT s.id, s.class_id FROM students s JOIN classes c ON c.id = s.class_id
-                 WHERE s.id = :student_id AND s.status = \'active\' AND c.grade_level = 9'
+                 WHERE s.id = :student_id AND s.status = \'active\' AND c.grade_level = 9
+                 FOR UPDATE'
             );
+            $pdo->beginTransaction();
             $graduateRows = [];
             foreach ($ids as $id) {
                 $graduateQuery->execute(['student_id' => $id]);
                 $studentRow = $graduateQuery->fetch();
-                if (!$studentRow) {
+                if (!$studentRow || ($sourceClassId > 0 && (int) $studentRow['class_id'] !== $sourceClassId)) {
+                    $pdo->rollBack();
                     flash('Kelulusan dibatalkan: semua siswa yang dipilih harus aktif dan berada di kelas IX.', 'error');
                     break 2;
                 }
                 $graduateRows[] = $studentRow;
             }
-            if (count($graduateRows) !== count($ids)) {
-                break;
-            }
-            $pdo->beginTransaction();
             $graduateStatement = $pdo->prepare(
                 'UPDATE students SET status = \'alumni\', graduation_year = :graduation_year WHERE id = :student_id'
             );
@@ -661,12 +681,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'student_id' => $studentRow['id'],
                     'from_class_id' => $studentRow['class_id'],
                     'period' => $period,
-                    'note' => 'Lulus tahun ' . $graduationYear,
+                    'note' => 'Lulus tahun ' . $graduationYear . ($note !== '' ? ' - ' . $note : ''),
                     'operator_id' => $user['id'],
                 ]);
             }
             $pdo->commit();
-            flash(count($graduateRows) . ' siswa berhasil dimasukkan ke data alumni.');
+            flash(count($graduateRows) . ' siswa dinyatakan LULUS dan masuk ke data alumni tahun ajaran ' . $graduationYear . '.');
             break;
 
         case 'create_teacher':
@@ -852,12 +872,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $className = strtoupper(trim((string) ($_POST['class_name'] ?? '')));
             $grade = (int) ($_POST['grade_level'] ?? 0);
             $major = trim((string) ($_POST['major'] ?? 'UMUM'));
-            $classType = trim((string) ($_POST['class_type'] ?? 'Paket'));
+            $classType = trim((string) ($_POST['class_type'] ?? 'Reguler'));
             $curriculum = trim((string) ($_POST['curriculum'] ?? $activeCurriculum));
             $gradePrefixes = [7 => 'VII', 8 => 'VIII', 9 => 'IX'];
             if (!isset($gradePrefixes[$grade])
                 || !preg_match('/^' . $gradePrefixes[$grade] . '-[A-Z0-9]{1,10}$/D', $className)
-                || $major === '' || mb_strlen($major) > 100 || $classType === '' || mb_strlen($classType) > 30
+                || $major === '' || mb_strlen($major) > 100 || $classType !== 'Reguler'
                 || !in_array($curriculum, curriculum_options(), true)) {
                 flash('Gunakan format kelas sesuai jenjang, misalnya VII-D, VIII-D, atau IX-D.', 'error');
                 break;
@@ -884,12 +904,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $firstSection = strtoupper(trim((string) ($_POST['first_section'] ?? '')));
             $lastSection = strtoupper(trim((string) ($_POST['last_section'] ?? '')));
             $major = trim((string) ($_POST['major'] ?? 'UMUM'));
-            $classType = trim((string) ($_POST['class_type'] ?? 'Paket'));
+            $classType = trim((string) ($_POST['class_type'] ?? 'Reguler'));
             $curriculum = trim((string) ($_POST['curriculum'] ?? $activeCurriculum));
             $gradePrefixes = [7 => 'VII', 8 => 'VIII', 9 => 'IX'];
             if (!isset($gradePrefixes[$grade]) || !preg_match('/^[A-Z]$/D', $firstSection)
                 || !preg_match('/^[A-Z]$/D', $lastSection) || $firstSection > $lastSection
-                || $major === '' || mb_strlen($major) > 100 || $classType === '' || mb_strlen($classType) > 30
+                || $major === '' || mb_strlen($major) > 100 || $classType !== 'Reguler'
                 || !in_array($curriculum, curriculum_options(), true)) {
                 flash('Periksa jenjang, rentang rombel A–Z, jurusan, jenis, dan kurikulum.', 'error');
                 break;
@@ -918,14 +938,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $className = strtoupper(trim((string) ($_POST['class_name'] ?? '')));
             $grade = (int) ($_POST['grade_level'] ?? 0);
             $major = trim((string) ($_POST['major'] ?? 'UMUM'));
-            $classType = trim((string) ($_POST['class_type'] ?? 'Paket'));
+            $classType = trim((string) ($_POST['class_type'] ?? 'Reguler'));
             $curriculum = trim((string) ($_POST['curriculum'] ?? $activeCurriculum));
             $teacherInput = $_POST['teacher_id'] ?? null;
             $teacherId = $teacherInput === null ? null : filter_var($teacherInput, FILTER_VALIDATE_INT);
             $gradePrefixes = [7 => 'VII', 8 => 'VIII', 9 => 'IX'];
             if (!isset($gradePrefixes[$grade])
                 || !preg_match('/^' . $gradePrefixes[$grade] . '-[A-Z0-9]{1,10}$/D', $className)
-                || $major === '' || mb_strlen($major) > 100 || $classType === '' || mb_strlen($classType) > 30
+                || $major === '' || mb_strlen($major) > 100 || $classType !== 'Reguler'
                 || !in_array($curriculum, curriculum_options(), true)
                 || $teacherId === false || $teacherId !== null && $teacherId < 0) {
                 flash('Periksa nama kelas, jenjang, jurusan, jenis, dan kurikulum.', 'error');
@@ -1737,10 +1757,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             );
             $statement->execute([
                 'grade_level' => $gradeLevel,
-                'curriculum' => 'Kurikulum 2013',
+                'curriculum' => $activeCurriculum,
             ]);
             if (!$statement->fetchColumn()) {
-                flash('KKM tingkat hanya tersedia untuk kelas dengan Kurikulum 2013.', 'error');
+                flash('KKM tingkat hanya tersedia untuk tingkat yang menggunakan ' . $activeCurriculum . '.', 'error');
                 break;
             }
             $statement = $pdo->prepare(
@@ -1822,62 +1842,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             flash($message);
             break;
-        case 'download_backup':
-            $backup = create_rdm_backup($pdo);
-            header('Content-Type: application/json; charset=utf-8');
-            header('Content-Disposition: attachment; filename="rdm-backup-' . date('Ymd-His') . '.json"');
-            echo json_encode($backup, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
-            exit;
-        case 'restore_backup':
-            if (($_POST['confirm_restore'] ?? '') !== 'RESTORE') {
-                flash('Ketik RESTORE untuk mengonfirmasi penggantian seluruh data aplikasi.', 'error');
-                break;
-            }
-            $file = $_FILES['backup_file'] ?? null;
-            if (!is_array($file) || (int) ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK
-                || !is_string($file['tmp_name'] ?? null) || (int) ($file['size'] ?? 0) > 20 * 1024 * 1024) {
-                flash('Pilih file backup JSON yang valid dengan ukuran maksimal 20 MB.', 'error');
-                break;
-            }
-            $contents = file_get_contents($file['tmp_name']);
-            if ($contents === false) {
-                flash('File backup tidak dapat dibaca.', 'error');
-                break;
-            }
-            try {
-                $backup = json_decode($contents, true, 512, JSON_THROW_ON_ERROR);
-                if (!is_array($backup) || !is_array($backup['tables']['users'] ?? null)) {
-                    throw new InvalidArgumentException('Data akun pada file backup tidak ditemukan.');
-                }
-                $backupOperator = null;
-                foreach ($backup['tables']['users'] as $backupUser) {
-                    if (is_array($backupUser) && (int) ($backupUser['id'] ?? 0) === (int) $user['id']
-                        && ($backupUser['username'] ?? '') === $user['username']
-                        && ($backupUser['role'] ?? '') === 'operator' && (int) ($backupUser['is_active'] ?? 0) === 1) {
-                        $backupOperator = $backupUser;
-                        break;
-                    }
-                }
-                if ($backupOperator === null) {
-                    throw new InvalidArgumentException('Backup harus memuat akun operator aktif yang sedang digunakan.');
-                }
-                restore_rdm_backup($pdo, $backup);
-            } catch (JsonException | InvalidArgumentException $exception) {
-                flash('Restore tidak dilakukan: ' . $exception->getMessage(), 'error');
-                break;
-            } catch (PDOException $exception) {
-                error_log('RDM backup restore failed: ' . $exception->getMessage());
-                flash('Restore gagal dan perubahan sudah dibatalkan. Periksa file backup dan skema database.', 'error');
-                break;
-            }
-            $_SESSION['user'] = [
-                'id' => (int) $backupOperator['id'],
-                'username' => (string) $backupOperator['username'],
-                'role' => 'operator',
-                'full_name' => (string) $backupOperator['full_name'],
-            ];
-            flash('Backup berhasil dipulihkan.');
-            break;
         default:
             flash('Perintah tidak dikenali. Muat ulang halaman dan coba kembali.', 'error');
             break;
@@ -1908,7 +1872,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $redirectUrl .= '&class_id=' . $returnTeachingClassId;
             }
         }
-        if ($returnTab === 'students') {
+    }
+    if ($returnTab === 'students') {
             $returnGrade = (string) ($_POST['return_grade_level'] ?? 'all');
             $returnClassId = (int) ($_POST['return_class_id'] ?? 0);
             if (in_array($returnGrade, ['all', '7', '8', '9'], true)) {
@@ -1939,8 +1904,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($returnStudentId > 0) {
                 $redirectUrl .= '&student_id=' . $returnStudentId;
             }
+            if (($_POST['return_mode'] ?? '') === 'move') {
+                $redirectUrl .= '&mode=move';
+            }
         }
-    }
     if ($returnTab === 'activities') {
         $returnGrade = (string) ($_POST['return_grade_level'] ?? 'all');
         if (in_array($returnGrade, ['all', '7', '8', '9'], true)) {
@@ -1974,7 +1941,7 @@ if ($tab === 'classes') {
                 u.full_name AS homeroom_name, COUNT(DISTINCT s.id) AS students
          FROM classes AS c
          LEFT JOIN users AS u ON u.id = c.homeroom_id
-         LEFT JOIN students AS s ON s.class_id = c.id
+         LEFT JOIN students AS s ON s.class_id = c.id AND s.status = \'active\'
          GROUP BY c.id
          ORDER BY c.grade_level, c.class_name'
     )->fetchAll();
@@ -2055,7 +2022,6 @@ $titleMap = [
     'report-status' => 'Status Nilai',
     'report-print' => 'Cetak Rapor',
     'accounts' => 'Admin Aplikasi',
-    'backup' => 'Backup Restore',
 ];
 $title = $titleMap[$tab];
 render_header($title, $tab, $user);
@@ -2169,23 +2135,6 @@ render_header($title, $tab, $user);
         </tr><?php endforeach; ?>
         </tbody></table></div>
     </section>
-<?php elseif ($tab === 'backup'): ?>
-    <div class="page-heading"><div><h2>Backup Restore</h2><p>Cadangkan atau pulihkan data aplikasi.</p></div></div>
-    <div class="grid-2">
-        <section class="panel"><div class="panel-head"><div><h3>Buat backup</h3><p>Unduh data aplikasi dalam format JSON.</p></div></div>
-            <p class="muted">File mencakup data akun, siswa, kelas, nilai, dan rapor. Simpan file dengan aman karena memuat data pribadi dan hash kata sandi.</p>
-            <form method="post"><input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>"><input type="hidden" name="action" value="download_backup"><input type="hidden" name="return_tab" value="backup"><button class="button primary">Unduh backup</button></form>
-        </section>
-        <section class="panel"><div class="panel-head"><div><h3>Pulihkan backup</h3><p>Restore akan mengganti seluruh data aplikasi saat ini.</p></div></div>
-            <div class="alert error">Pastikan membuat backup terlebih dahulu. File harus berasal dari aplikasi RDM dengan struktur database yang sama. Proses ini hanya dapat dilakukan oleh operator yang juga tersimpan aktif di dalam backup.</div>
-            <form method="post" enctype="multipart/form-data" class="form-stack">
-                <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>"><input type="hidden" name="action" value="restore_backup"><input type="hidden" name="return_tab" value="backup">
-                <label>File backup JSON<input type="file" name="backup_file" accept="application/json,.json" required></label>
-                <label>Ketik RESTORE untuk konfirmasi<input name="confirm_restore" autocomplete="off" required></label>
-                <button class="button danger">Pulihkan dan ganti data</button>
-            </form>
-        </section>
-    </div>
 <?php elseif ($tab === 'students'): ?>
     <?php
     $studentGradeFilter = (string) ($_GET['grade_level'] ?? 'all');
@@ -2193,7 +2142,7 @@ render_header($title, $tab, $user);
         $studentGradeFilter = 'all';
     }
     $studentClassFilter = (int) ($_GET['class_id'] ?? 0);
-    $studentSql = 'SELECT s.id, s.nis, s.nisn, s.full_name, s.gender, s.birth_place, s.birth_date,
+    $studentSql = 'SELECT s.id, s.user_id, s.nis, s.nisn, s.full_name, s.gender, s.birth_place, s.birth_date,
                           s.photo_path, s.class_id, s.status, c.class_name, c.grade_level, u.username, u.is_active
          FROM students s JOIN classes c ON c.id = s.class_id
          LEFT JOIN users u ON u.id = s.user_id
@@ -2216,10 +2165,8 @@ render_header($title, $tab, $user);
         <div><h2>Data Siswa</h2><p>Master Data · <?= count($students) ?> siswa aktif</p></div>
         <div class="class-management-actions">
             <button type="button" class="button primary" data-open-dialog="student-create-dialog">Tambah Siswa</button>
-            <button type="button" class="button outline" disabled title="Sinkronisasi EMIS belum tersedia karena konfigurasi/API resmi belum diberikan.">Sync EMIS</button>
         </div>
     </div>
-    <div class="notice student-emis-notice">Data tersimpan di aplikasi lokal. Sinkronisasi EMIS belum tersedia tanpa akses dan spesifikasi API resmi.</div>
     <section class="panel student-table-panel">
         <div class="student-filters class-no-print">
             <label>Tingkat<select id="student-grade-filter" data-filter-class="student-class-filter">
@@ -2270,8 +2217,14 @@ render_header($title, $tab, $user);
                     <td><span class="badge <?= (int) ($student['is_active'] ?? 0) === 1 ? 'green' : 'amber' ?>"><?= (int) ($student['is_active'] ?? 0) === 1 ? 'Aktif' : 'Akun nonaktif' ?></span></td>
                     <td><div class="student-row-actions">
                         <button type="button" class="student-edit-button" data-open-dialog="student-edit-<?= (int) $student['id'] ?>">Edit</button>
-                        <button type="button" class="student-sync-button" disabled title="Sinkronisasi EMIS belum dikonfigurasi">Sync</button>
                         <a class="student-move-button" href="index.php?tab=student-transfer&amp;class_id=<?= (int) $student['class_id'] ?>&amp;student_id=<?= (int) $student['id'] ?>">Mutasi</a>
+                        <form method="post" onsubmit="return confirm('Hapus data siswa ini? Siswa yang sudah memiliki riwayat akademik tidak dapat dihapus.')">
+                            <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
+                            <input type="hidden" name="action" value="delete_student">
+                            <input type="hidden" name="return_tab" value="students">
+                            <input type="hidden" name="student_id" value="<?= (int) $student['id'] ?>">
+                            <button type="submit" class="student-delete-button">Hapus</button>
+                        </form>
                     </div></td>
                 </tr>
             <?php endforeach; ?>
@@ -2317,6 +2270,7 @@ render_header($title, $tab, $user);
                     <label>Nama lengkap<input name="full_name" maxlength="120" value="<?= e($student['full_name']) ?>" required></label>
                     <label>NIS<input name="nis" maxlength="30" value="<?= e($student['nis']) ?>" required></label>
                     <label>NISN<input name="nisn" maxlength="30" value="<?= e($student['nisn'] ?? '') ?>"></label>
+                    <?php if ($student['user_id'] !== null): ?><label>Nama pengguna<input name="username" maxlength="40" value="<?= e($student['username']) ?>" required></label><?php endif; ?>
                     <label>Jenis kelamin<select name="gender"><option value="L" <?= $student['gender'] === 'L' ? 'selected' : '' ?>>Laki-laki</option><option value="P" <?= $student['gender'] === 'P' ? 'selected' : '' ?>>Perempuan</option></select></label>
                     <label>Tempat lahir<input name="birth_place" maxlength="100" value="<?= e($student['birth_place']) ?>"></label>
                     <label>Tanggal lahir<input type="date" name="birth_date" value="<?= e($student['birth_date'] ?? '') ?>"></label>
@@ -2364,6 +2318,24 @@ render_header($title, $tab, $user);
     }
     $studentQuery .= ' ORDER BY c.grade_level, c.class_name, s.full_name';
     $movementStudents = $pdo->query($studentQuery)->fetchAll();
+    // Kelas akhir (IX): tampilkan proses kelulusan. Di Pindah Kelas, pindah rombel tetap tersedia lewat mode=move.
+    $isFinalClass = $sourceGrade === 9;
+    $moveMode = $movementType === 'transfer' && ($_GET['mode'] ?? '') === 'move';
+    $isGraduation = $isFinalClass && !$moveMode;
+    $reportedStudentIds = [];
+    $classAlumni = [];
+    if ($isGraduation) {
+        $reportStatement = $pdo->prepare('SELECT student_id FROM report_cards WHERE academic_period = :period');
+        $reportStatement->execute(['period' => $activePeriod]);
+        $reportedStudentIds = array_flip($reportStatement->fetchAll(PDO::FETCH_COLUMN));
+        $alumniStatement = $pdo->prepare(
+            'SELECT nis, nisn, full_name, graduation_year FROM students
+             WHERE class_id = :class_id AND status = \'alumni\'
+             ORDER BY graduation_year DESC, full_name'
+        );
+        $alumniStatement->execute(['class_id' => $sourceClassId]);
+        $classAlumni = $alumniStatement->fetchAll();
+    }
     $targetClasses = array_values(array_filter($classes, static function (array $class) use ($targetGrade): bool {
         return (int) $class['grade_level'] === $targetGrade;
     }));
@@ -2393,13 +2365,56 @@ render_header($title, $tab, $user);
         <input type="hidden" name="tab" value="<?= e($tab) ?>">
         <label>Tingkat asal<select name="source_grade_level"><option value="all" <?= $sourceGradeFilter === 'all' ? 'selected' : '' ?>>Pilih tingkat</option><?php foreach ($gradeLabels as $gradeValue => $gradeLabel): ?><option value="<?= $gradeValue ?>" <?= $sourceGradeFilter === (string) $gradeValue ? 'selected' : '' ?>><?= e($gradeLabel) ?></option><?php endforeach; ?></select></label>
         <label>Kelas asal<select name="class_id" data-source-grade-filter="source_grade_level"><option value="">Pilih kelas asal</option><?php foreach ($classes as $class): ?><option value="<?= (int) $class['id'] ?>" data-grade="<?= (int) $class['grade_level'] ?>" <?= (int) $class['id'] === $sourceClassId ? 'selected' : '' ?>><?= e($class['class_name']) ?></option><?php endforeach; ?></select></label>
-        <label>Tingkat tujuan<select name="target_grade_level"><?php foreach ($gradeLabels as $gradeValue => $gradeLabel): ?><option value="<?= $gradeValue ?>" <?= $targetGrade === $gradeValue ? 'selected' : '' ?>><?= e($gradeLabel) ?></option><?php endforeach; ?></select></label>
-        <label>Kelas tujuan<select name="target_class_id"><option value="">Pilih kelas tujuan</option><?php foreach ($classes as $class): ?><option value="<?= (int) $class['id'] ?>" data-grade="<?= (int) $class['grade_level'] ?>" <?= (int) $class['id'] === $targetClassId ? 'selected' : '' ?>><?= e($class['class_name']) ?></option><?php endforeach; ?></select></label>
+        <?php if (!$isGraduation): ?><label>Tingkat tujuan<select name="target_grade_level"><?php foreach ($gradeLabels as $gradeValue => $gradeLabel): ?><option value="<?= $gradeValue ?>" <?= $targetGrade === $gradeValue ? 'selected' : '' ?>><?= e($gradeLabel) ?></option><?php endforeach; ?></select></label>
+        <label>Kelas tujuan<select name="target_class_id"><option value="">Pilih kelas tujuan</option><?php foreach ($classes as $class): ?><option value="<?= (int) $class['id'] ?>" data-grade="<?= (int) $class['grade_level'] ?>" <?= (int) $class['id'] === $targetClassId ? 'selected' : '' ?>><?= e($class['class_name']) ?></option><?php endforeach; ?></select></label><?php endif; ?>
+        <?php if ($moveMode): ?><input type="hidden" name="mode" value="move"><?php endif; ?>
         <input type="hidden" name="student_id" value="<?= $selectedStudentId ?>"><button class="button outline">Tampilkan</button>
     </form>
+    <?php if ($isFinalClass && $movementType === 'transfer'): ?>
+        <div class="student-mode-switch class-no-print">
+            <a class="button <?= $isGraduation ? 'primary' : 'outline' ?>" href="index.php?tab=student-transfer&amp;class_id=<?= $sourceClassId ?>">Kelulusan (ke Alumni)</a>
+            <a class="button <?= $moveMode ? 'primary' : 'outline' ?>" href="index.php?tab=student-transfer&amp;class_id=<?= $sourceClassId ?>&amp;mode=move">Pindah rombel IX</a>
+        </div>
+    <?php endif; ?>
+    <?php if ($isGraduation): ?>
+    <form method="post" class="student-movement-form" data-graduation-form>
+        <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>"><input type="hidden" name="action" value="graduate_students"><input type="hidden" name="return_tab" value="<?= e($tab) ?>">
+        <input type="hidden" name="source_class_id" value="<?= $sourceClassId ?>"><input type="hidden" name="return_class_id" value="<?= $sourceClassId ?>"><input type="hidden" name="return_source_grade_level" value="9">
+        <div class="student-movement-grid">
+            <section class="panel student-movement-panel">
+                <div class="panel-head"><div><h3>Siswa Kelas Akhir (IX)</h3></div></div>
+                <div class="class-table-tools student-table-tools class-no-print" data-table-tools="movement-source">
+                    <div class="class-table-actions"><label>Show <select data-table-size="movement-source"><?php foreach ([10, 25, 50, 100] as $size): ?><option value="<?= $size ?>"><?= $size ?></option><?php endforeach; ?></select> entries</label></div>
+                    <label class="class-search">Search: <input type="search" data-table-search="movement-source" autocomplete="off"></label>
+                </div>
+                <label class="student-check-all"><input type="checkbox" data-graduate-all> Pilih semua siswa di kelas ini (<?= count($movementStudents) ?>)</label>
+                <div class="table-wrap"><table class="subject-data-table student-compact-table" id="movement-source">
+                    <thead><tr><th>Pilih</th><th>NISN</th><th>Nama</th><th>L/P</th><th>Rapor</th><th>Keterangan</th></tr></thead><tbody>
+                    <?php foreach ($movementStudents as $student): ?><tr data-table-row><td><input type="checkbox" name="student_ids[]" value="<?= (int) $student['id'] ?>" aria-label="Pilih <?= e($student['full_name']) ?>" <?= (int) $student['id'] === $selectedStudentId ? 'checked' : '' ?>></td><td><?= e($student['nisn'] ?? $student['nis']) ?></td><td class="name-cell"><?= e($student['full_name']) ?></td><td><?= e($student['gender']) ?></td><td><?php if (isset($reportedStudentIds[$student['id']])): ?><span class="badge green">Terbit</span><?php else: ?><span class="badge amber">Belum</span><?php endif; ?></td><td><span class="badge gray" data-graduation-label>Belum diproses</span></td></tr><?php endforeach; ?>
+                    <tr class="subject-empty-row" data-table-empty hidden><td colspan="6">Tidak ada siswa yang cocok.</td></tr>
+                    <?php if ($movementStudents === []): ?><tr class="subject-empty-row"><td colspan="6">Tidak ada siswa aktif di kelas ini.</td></tr><?php endif; ?>
+                    </tbody></table></div>
+                <div class="class-table-footer class-no-print"><span data-table-status="movement-source" aria-live="polite"></span><nav class="class-pagination" data-table-pages="movement-source"></nav></div>
+                <div class="student-attention"><b>Perhatikan:</b><p>Centang siswa yang dinyatakan <b>lulus</b>; yang tidak dicentang tetap di kelas IX. Terbitkan rapor lebih dulu (menu Kirim Nilai), karena rapor alumni tidak bisa diterbitkan lagi dan akun siswanya dinonaktifkan. Kolom Rapor mengacu pada periode <?= e($activePeriod ?: '-') ?>.</p></div>
+            </section>
+            <section class="panel student-movement-panel">
+                <div class="panel-head"><div><h3>Keterangan Kelulusan</h3></div></div>
+                <label class="student-target-period">Periode kelulusan<select name="academic_period" required data-graduation-period><?php foreach ($periods as $periodOption): ?><option value="<?= e($periodOption) ?>" data-year="<?= e(school_year_from_period($periodOption) ?? '') ?>" <?= $periodOption === $activePeriod ? 'selected' : '' ?>><?= e($periodOption) ?></option><?php endforeach; ?></select></label>
+                <p class="student-movement-period">Masuk alumni tahun ajaran: <span data-graduation-year><?= e(school_year_from_period($activePeriod) ?? '-') ?></span></p>
+                <label class="student-target-period">Catatan<input name="note" maxlength="200" placeholder="Opsional, mis. nomor SK kelulusan"></label>
+                <div class="table-wrap"><table class="subject-data-table student-compact-table">
+                    <thead><tr><th>NISN</th><th>Alumni dari kelas ini</th><th>Keterangan</th></tr></thead><tbody>
+                    <?php foreach ($classAlumni as $alumnus): ?><tr><td><?= e($alumnus['nisn'] ?? $alumnus['nis']) ?></td><td class="name-cell"><?= e($alumnus['full_name']) ?></td><td><span class="badge green">Lulus · <?= e($alumnus['graduation_year']) ?></span></td></tr><?php endforeach; ?>
+                    <?php if ($classAlumni === []): ?><tr class="subject-empty-row"><td colspan="3">Belum ada alumni dari kelas ini.</td></tr><?php endif; ?>
+                    </tbody></table></div>
+            </section>
+        </div>
+        <div class="form-actions"><button class="button primary" <?= $movementStudents === [] ? 'disabled' : '' ?>>Luluskan siswa terpilih</button></div>
+    </form>
+    <?php else: ?>
     <form method="post" class="student-movement-form">
             <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>"><input type="hidden" name="action" value="move_students"><input type="hidden" name="return_tab" value="<?= e($tab) ?>"><input type="hidden" name="movement_type" value="<?= e($movementType) ?>">
-            <input type="hidden" name="source_class_id" value="<?= $sourceClassId ?>">
+            <input type="hidden" name="source_class_id" value="<?= $sourceClassId ?>"><?php if ($moveMode): ?><input type="hidden" name="return_mode" value="move"><?php endif; ?>
             <input type="hidden" name="return_class_id" value="<?= $sourceClassId ?>"><input type="hidden" name="return_source_grade_level" value="<?= e($sourceGradeFilter) ?>"><input type="hidden" name="return_target_grade_level" value="<?= $targetGrade ?>"><input type="hidden" name="return_target_class_id" value="<?= $targetClassId ?>"><input type="hidden" name="return_student_id" value="<?= $selectedStudentId ?>">
             <div class="student-movement-grid">
                 <section class="panel student-movement-panel">
@@ -2439,6 +2454,7 @@ render_header($title, $tab, $user);
             <label class="student-destination-select">Kelas tujuan<select name="destination_class_id" required><option value="">Pilih kelas tujuan</option><?php foreach ($targetClasses as $class): ?><option value="<?= (int) $class['id'] ?>" <?= (int) $class['id'] === $targetClassId ? 'selected' : '' ?>><?= e($class['class_name']) ?> · <?= e($gradeLabels[(int) $class['grade_level']] ?? $class['grade_level']) ?></option><?php endforeach; ?></select></label>
             <div class="form-actions"><button class="button primary"><?= $movementType === 'promotion' ? 'Naikkan siswa terpilih' : 'Pindahkan siswa terpilih' ?></button></div>
     </form>
+    <?php endif; ?>
 <?php elseif ($tab === 'student-history'): ?>
     <?php
     $historySearch = trim((string) ($_GET['q'] ?? ''));
@@ -2523,20 +2539,29 @@ render_header($title, $tab, $user);
          FROM students s JOIN classes c ON c.id = s.class_id
          WHERE s.status = \'alumni\' ORDER BY s.graduation_year DESC, s.full_name'
     )->fetchAll();
-    $defaultGraduationYear = substr($activePeriod, 0, 9);
+    $alumniYears = array_values(array_unique(array_filter(array_column($alumniRows, 'graduation_year'))));
+    $alumniYear = (string) ($_GET['year'] ?? '');
+    if (in_array($alumniYear, $alumniYears, true)) {
+        $alumniRows = array_values(array_filter($alumniRows, static function (array $row) use ($alumniYear): bool {
+            return $row['graduation_year'] === $alumniYear;
+        }));
+    } else {
+        $alumniYear = '';
+    }
     ?>
     <div class="page-heading student-page-heading"><div><h2>Data Alumni Madrasah</h2></div><button type="button" class="button primary" data-open-dialog="graduate-students-dialog">Proses Kelulusan</button></div>
+    <form method="get" class="student-alumni-filter class-no-print"><input type="hidden" name="tab" value="student-alumni"><label>Tahun ajaran kelulusan<select name="year" onchange="this.form.submit()"><option value="">Semua tahun</option><?php foreach ($alumniYears as $year): ?><option value="<?= e($year) ?>" <?= $year === $alumniYear ? 'selected' : '' ?>><?= e($year) ?></option><?php endforeach; ?></select></label></form>
     <section class="panel student-table-panel">
         <div class="class-table-tools student-table-tools class-no-print" data-table-tools="alumni-data">
             <div class="class-table-actions"><button class="class-tool-button" type="button" data-table-copy="alumni-data">Copy</button><button class="class-tool-button" type="button" data-table-print="alumni-data">Print</button><button class="class-tool-button" type="button" data-table-export="alumni-data">Excel</button><label>Show <select data-table-size="alumni-data"><?php foreach ([10, 25, 50, 100] as $size): ?><option value="<?= $size ?>"><?= $size ?></option><?php endforeach; ?></select> entries</label></div>
             <label class="class-search">Search: <input type="search" data-table-search="alumni-data" autocomplete="off"></label>
         </div>
         <div class="table-wrap"><table class="subject-data-table student-data-table" id="alumni-data">
-            <thead><tr><th>No</th><th>Foto</th><th>NIS</th><th>NISN</th><th>Nama</th><th>L/P</th><th>TTL</th><th>Status</th><th>Aksi</th></tr></thead><tbody>
+            <thead><tr><th>No</th><th>Foto</th><th>NIS</th><th>NISN</th><th>Nama</th><th>L/P</th><th>TTL</th><th>Kelas Akhir</th><th>Keterangan</th><th>Aksi</th></tr></thead><tbody>
             <?php foreach ($alumniRows as $index => $alumni): ?><?php $alumniPhoto = student_photo_url(is_string($alumni['photo_path']) ? $alumni['photo_path'] : null); ?>
-                <tr data-table-row><td data-row-number><?= $index + 1 ?></td><td><?php if ($alumniPhoto !== null): ?><img class="student-table-photo" src="<?= e($alumniPhoto) ?>" alt="Foto <?= e($alumni['full_name']) ?>"><?php else: ?><span class="student-photo-placeholder"></span><?php endif; ?></td><td><?= e($alumni['nis']) ?></td><td><?= e($alumni['nisn'] ?? '-') ?></td><td class="name-cell"><?= e($alumni['full_name']) ?></td><td><?= e($alumni['gender']) ?></td><td><?= e(teacher_birth_label((string) $alumni['birth_place'], $alumni['birth_date'] !== null ? (string) $alumni['birth_date'] : null)) ?></td><td><span class="badge gray">Alumni · <?= e($alumni['graduation_year']) ?></span></td><td><a class="student-edit-button" href="index.php?tab=student-history&amp;q=<?= rawurlencode((string) $alumni['nis']) ?>">Riwayat</a></td></tr>
+                <tr data-table-row><td data-row-number><?= $index + 1 ?></td><td><?php if ($alumniPhoto !== null): ?><img class="student-table-photo" src="<?= e($alumniPhoto) ?>" alt="Foto <?= e($alumni['full_name']) ?>"><?php else: ?><span class="student-photo-placeholder"></span><?php endif; ?></td><td><?= e($alumni['nis']) ?></td><td><?= e($alumni['nisn'] ?? '-') ?></td><td class="name-cell"><?= e($alumni['full_name']) ?></td><td><?= e($alumni['gender']) ?></td><td><?= e(teacher_birth_label((string) $alumni['birth_place'], $alumni['birth_date'] !== null ? (string) $alumni['birth_date'] : null)) ?></td><td><?= e($alumni['class_name']) ?></td><td><span class="badge green">Lulus · <?= e($alumni['graduation_year']) ?></span></td><td><a class="student-edit-button" href="index.php?tab=student-history&amp;q=<?= rawurlencode((string) $alumni['nis']) ?>">Riwayat</a></td></tr>
             <?php endforeach; ?>
-            <tr class="subject-empty-row" data-table-empty hidden><td colspan="9">Tidak ada alumni yang sesuai.</td></tr>
+            <tr class="subject-empty-row" data-table-empty hidden><td colspan="10">Tidak ada alumni yang sesuai.</td></tr>
             </tbody></table></div>
         <div class="class-table-footer class-no-print"><span data-table-status="alumni-data" aria-live="polite"></span><nav class="class-pagination" data-table-pages="alumni-data"></nav></div>
     </section>
@@ -2544,7 +2569,7 @@ render_header($title, $tab, $user);
         <div class="class-dialog-head"><div><h3>Proses Kelulusan</h3><p>Pilih siswa aktif kelas IX untuk dipindahkan ke Data Alumni.</p></div><button type="button" class="student-dialog-close" data-close-student-dialog>×</button></div>
         <form method="post">
             <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>"><input type="hidden" name="action" value="graduate_students"><input type="hidden" name="return_tab" value="student-alumni">
-            <div class="form-grid"><label>Tahun kelulusan<input name="graduation_year" value="<?= e($defaultGraduationYear) ?>" pattern="\d{4}/\d{4}" required></label><label>Periode<select name="academic_period" required><?php foreach ($periods as $periodOption): ?><option value="<?= e($periodOption) ?>" <?= $periodOption === $activePeriod ? 'selected' : '' ?>><?= e($periodOption) ?></option><?php endforeach; ?></select></label></div>
+            <div class="form-grid"><label>Periode kelulusan (tahun alumni mengikuti periode ini)<select name="academic_period" required><?php foreach ($periods as $periodOption): ?><option value="<?= e($periodOption) ?>" <?= $periodOption === $activePeriod ? 'selected' : '' ?>><?= e($periodOption) ?></option><?php endforeach; ?></select></label></div>
             <div class="table-wrap student-graduation-table"><table class="subject-data-table"><thead><tr><th>Pilih</th><th>NIS</th><th>Nama</th><th>Kelas</th></tr></thead><tbody>
             <?php foreach ($gradeNineStudents as $student): ?><tr><td><input type="checkbox" name="student_ids[]" value="<?= (int) $student['id'] ?>" aria-label="Pilih <?= e($student['full_name']) ?>"></td><td><?= e($student['nis']) ?></td><td><?= e($student['full_name']) ?></td><td><?= e($student['class_name']) ?></td></tr><?php endforeach; ?>
             <?php if ($gradeNineStudents === []): ?><tr><td colspan="4" class="empty-state">Tidak ada siswa aktif kelas IX.</td></tr><?php endif; ?>
@@ -3436,11 +3461,8 @@ render_header($title, $tab, $user);
                     <label>Google reCAPTCHA<input value="Belum dikonfigurasi" disabled></label>
                 <?php endif; ?>
             </div>
-            <p class="muted">Untuk mengaktifkan reCAPTCHA, atur <code>RDM_RECAPTCHA_SITE_KEY</code> dan <code>RDM_RECAPTCHA_SECRET_KEY</code> sebagai environment server serta aktifkan ekstensi PHP cURL. Secret key tidak dimasukkan melalui halaman ini.</p>
             <div class="form-actions"><button class="button primary">Simpan pengaturan</button></div>
         </form>
-        <hr>
-        <div class="panel-head"><div><h3>Aplikasi Mobile</h3><p><label><input type="checkbox" disabled> Aktifkan akses mobile</label></p><small class="muted">Belum aktif: repositori ini belum memiliki aplikasi Android/iOS atau spesifikasi API mobile, jadi toggle saja tidak akan mengaktifkan integrasi.</small></div></div>
     </section>
 <?php elseif ($tab === 'subjects'): ?>
     <div class="page-heading"><div><h2>Mata Pelajaran</h2><p>Data mapel, induk, kelompok, jurusan, JJM, dan urutan tersimpan pada database.</p></div><button class="button primary" id="open-subject-dialog" type="button">Tambah mapel</button></div>
@@ -3779,7 +3801,7 @@ render_header($title, $tab, $user);
                 <label>Nama kelas<input name="class_name" maxlength="30" placeholder="VII-D" required></label>
                 <label>Tingkat<select name="grade_level"><?php foreach ($gradeLabels as $gradeValue => $gradeLabel): ?><option value="<?= $gradeValue ?>"><?= e($gradeLabel) ?></option><?php endforeach; ?></select></label>
                 <label>Jurusan<input name="major" maxlength="100" value="UMUM" required></label>
-                <label>Jenis<select name="class_type"><option>Paket</option><option>Reguler</option><option>Unggulan</option></select></label>
+                <label>Jenis<select name="class_type"><option>Reguler</option></select></label>
                 <label>Kurikulum<select name="curriculum"><?php foreach (curriculum_options() as $curriculumOption): ?><option value="<?= e($curriculumOption) ?>" <?= $activeCurriculum === $curriculumOption ? 'selected' : '' ?>><?= e($curriculumOption) ?></option><?php endforeach; ?></select></label>
             </div>
             <div class="form-actions"><button class="button primary">Tambah kelas</button><button class="button outline" type="button" data-close-class-dialog>Batal</button></div>
@@ -3795,7 +3817,7 @@ render_header($title, $tab, $user);
                 <label>Rombel pertama<input name="first_section" maxlength="1" pattern="[A-Za-z]" placeholder="A" required></label>
                 <label>Rombel terakhir<input name="last_section" maxlength="1" pattern="[A-Za-z]" placeholder="D" required></label>
                 <label>Jurusan<input name="major" maxlength="100" value="UMUM" required></label>
-                <label>Jenis<select name="class_type"><option>Paket</option><option>Reguler</option><option>Unggulan</option></select></label>
+                <label>Jenis<select name="class_type"><option>Reguler</option></select></label>
                 <label>Kurikulum<select name="curriculum"><?php foreach (curriculum_options() as $curriculumOption): ?><option value="<?= e($curriculumOption) ?>" <?= $activeCurriculum === $curriculumOption ? 'selected' : '' ?>><?= e($curriculumOption) ?></option><?php endforeach; ?></select></label>
             </div>
             <div class="form-actions"><button class="button primary">Buat rentang kelas</button><button class="button outline" type="button" data-close-class-dialog>Batal</button></div>
@@ -3812,7 +3834,7 @@ render_header($title, $tab, $user);
                     <label>Tingkat<select name="grade_level"><?php foreach ($gradeLabels as $gradeValue => $gradeLabel): ?><option value="<?= $gradeValue ?>" <?= (int) $classToEdit['grade_level'] === $gradeValue ? 'selected' : '' ?>><?= e($gradeLabel) ?></option><?php endforeach; ?></select></label>
                     <label>Wali kelas<select name="teacher_id"><option value="0">Belum ditentukan</option><?php foreach ($teachers as $teacher): ?><option value="<?= (int) $teacher['id'] ?>" <?= (int) $classToEdit['homeroom_id'] === (int) $teacher['id'] ? 'selected' : '' ?>><?= e($teacher['full_name']) ?></option><?php endforeach; ?></select></label>
                     <label>Jurusan<input name="major" maxlength="100" required value="<?= e($classToEdit['major']) ?>"></label>
-                    <label>Jenis<select name="class_type"><option <?= $classToEdit['class_type'] === 'Paket' ? 'selected' : '' ?>>Paket</option><option <?= $classToEdit['class_type'] === 'Reguler' ? 'selected' : '' ?>>Reguler</option><option <?= $classToEdit['class_type'] === 'Unggulan' ? 'selected' : '' ?>>Unggulan</option></select></label>
+                    <label>Jenis<select name="class_type"><option>Reguler</option></select></label>
                     <label>Kurikulum<select name="curriculum"><?php foreach (curriculum_options() as $curriculumOption): ?><option value="<?= e($curriculumOption) ?>" <?= $classToEdit['curriculum'] === $curriculumOption ? 'selected' : '' ?>><?= e($curriculumOption) ?></option><?php endforeach; ?></select></label>
                 </div>
                 <div class="form-actions"><button class="button primary">Simpan perubahan</button><a class="button outline" href="index.php?tab=classes">Batal</a></div>
@@ -4273,7 +4295,7 @@ render_header($title, $tab, $user);
            ON k.grade_level = levels.grade_level AND k.academic_period = :period
          ORDER BY levels.grade_level'
     );
-    $levelKkmStatement->execute(['curriculum' => 'Kurikulum 2013', 'period' => $period]);
+    $levelKkmStatement->execute(['curriculum' => $activeCurriculum, 'period' => $period]);
     $levelKkmRows = $levelKkmStatement->fetchAll();
     $kkmRows = [];
     if ($classId > 0 && $period !== '') {
@@ -4290,10 +4312,10 @@ render_header($title, $tab, $user);
         $kkmRows = $statement->fetchAll();
     }
     ?>
-    <div class="page-heading"><div><h2>Data KKM Tingkat</h2><p>Atur nilai ketuntasan dan predikat tiap tingkat untuk Kurikulum 2013.</p></div></div>
+    <div class="page-heading"><div><h2>Data KKM Tingkat</h2><p>Atur nilai ketuntasan dan predikat tiap tingkat untuk <?= e($activeCurriculum) ?>.</p></div></div>
     <section class="panel">
         <form method="get" class="toolbar"><input type="hidden" name="tab" value="report-kkm"><label>Periode<select name="period"><?php foreach ($periods as $periodOption): ?><option value="<?= e($periodOption) ?>" <?= $periodOption === $period ? 'selected' : '' ?>><?= e($periodOption) ?></option><?php endforeach; ?></select></label><button class="button outline">Tampilkan</button></form>
-        <?php if ($levelKkmRows === []): ?><div class="notice">Belum ada tingkat dengan rombongan belajar Kurikulum 2013.</div><?php else: ?>
+        <?php if ($levelKkmRows === []): ?><div class="notice">Belum ada tingkat dengan rombongan belajar <?= e($activeCurriculum) ?>.</div><?php else: ?>
         <form method="post"><input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>"><input type="hidden" name="action" value="save_level_kkm"><input type="hidden" name="return_tab" value="report-kkm"><input type="hidden" name="academic_period" value="<?= e($period) ?>">
             <div class="table-wrap"><table><thead><tr><th>NOMOR</th><th>TINGKATAN</th><th>KKM</th><th>PREDIKAT</th><th>AKSI</th></tr></thead><tbody>
             <?php foreach ($levelKkmRows as $index => $row): $gradeLevel = (int) $row['grade_level']; ?><tr><td><?= $index + 1 ?></td><td><?= e($gradeLabels[$gradeLevel] ?? (string) $gradeLevel) ?></td><td><input type="number" min="0" max="100" step="0.01" name="kkm[<?= $gradeLevel ?>]" value="<?= e($row['kkm']) ?>" required style="width:120px"></td><td><input name="predicate[<?= $gradeLevel ?>]" maxlength="30" value="<?= e($row['predicate'] ?? '') ?>" aria-label="Predikat tingkat <?= e($gradeLabels[$gradeLevel] ?? (string) $gradeLevel) ?>" style="width:120px"></td><td><button class="button primary" name="grade_level" value="<?= $gradeLevel ?>">Simpan</button></td></tr><?php endforeach; ?>
@@ -4370,7 +4392,7 @@ render_header($title, $tab, $user);
                ON k.class_id = s.class_id AND k.subject_id = sub.id AND k.academic_period = :kkm_period
              LEFT JOIN report_level_kkm level_kkm
                ON level_kkm.grade_level = c.grade_level AND level_kkm.academic_period = :level_period
-                  AND c.curriculum = \'Kurikulum 2013\'
+                  AND c.curriculum = :curriculum
              WHERE s.class_id = :class_id AND s.status = \'active\'
                AND g.academic_period = :grade_period AND g.status IN (\'validated\', \'locked\')
              GROUP BY s.id, sub.id
@@ -4379,6 +4401,7 @@ render_header($title, $tab, $user);
         $statement->execute([
             'kkm_period' => $period,
             'level_period' => $period,
+            'curriculum' => $activeCurriculum,
             'class_id' => $classId,
             'grade_period' => $period,
         ]);
@@ -4458,12 +4481,14 @@ render_header($title, $tab, $user);
     $printStudents = [];
     if ($classId > 0 && $period !== '') {
         $statement = $pdo->prepare(
-            'SELECT r.student_id, r.generated_at, s.nis, s.full_name, c.class_name, c.grade_level,
+            'SELECT r.student_id, r.generated_at, s.nis, s.nisn, s.full_name,
+                    c.class_name, c.grade_level, homeroom.full_name AS homeroom_name,
                     d.attendance_sick, d.attendance_permit, d.attendance_absent, d.extracurricular,
                     d.character_note, d.homeroom_note
              FROM report_cards r
              JOIN students s ON s.id = r.student_id
              JOIN classes c ON c.id = COALESCE(r.class_id, s.class_id)
+             LEFT JOIN users homeroom ON homeroom.id = c.homeroom_id
              LEFT JOIN report_details d ON d.student_id = s.id AND d.academic_period = :detail_period
              WHERE COALESCE(r.class_id, s.class_id) = :class_id AND r.academic_period = :report_period
              ORDER BY s.full_name'
@@ -4475,7 +4500,7 @@ render_header($title, $tab, $user);
         ]);
         $printStudents = $statement->fetchAll();
         $gradeStatement = $pdo->prepare(
-            'SELECT sub.subject_name, sub.curriculum_group, g.task_score, g.midterm_score,
+            'SELECT sub.subject_name, sub.curriculum_group, sub.sort_order, g.task_score, g.midterm_score,
                     g.final_exam_score, g.achievement_note,
                     ROUND((COALESCE(g.task_score, 0) + COALESCE(g.midterm_score, 0) + COALESCE(g.final_exam_score, 0)) /
                         NULLIF((g.task_score IS NOT NULL) + (g.midterm_score IS NOT NULL) + (g.final_exam_score IS NOT NULL), 0), 1) AS average_score
@@ -4484,7 +4509,7 @@ render_header($title, $tab, $user);
              JOIN subjects sub ON sub.id = a.subject_id
              WHERE g.student_id = :student_id AND g.academic_period = :grade_period
                AND g.status IN (\'validated\', \'locked\')
-             ORDER BY sub.curriculum_group, sub.subject_name'
+             ORDER BY sub.curriculum_group, sub.sort_order, sub.subject_name'
         );
         foreach ($printStudents as &$printStudent) {
             $gradeStatement->execute([
@@ -4495,29 +4520,233 @@ render_header($title, $tab, $user);
         }
         unset($printStudent);
     }
-    $printHeading = app_setting('report_print_heading', 'RAPOR PESERTA DIDIK');
+    $requestedStudentId = (int) ($_GET['student_id'] ?? 0);
+    $selectedPrintStudent = null;
+    foreach ($printStudents as $candidateStudent) {
+        if ((int) $candidateStudent['student_id'] === $requestedStudentId) {
+            $selectedPrintStudent = $candidateStudent;
+            break;
+        }
+    }
+    // student_id=all mencetak seluruh rapor satu kelas sekaligus.
+    $printAll = ($_GET['student_id'] ?? '') === 'all';
+    $pagesToPrint = $printAll ? $printStudents : ($selectedPrintStudent !== null ? [$selectedPrintStudent] : []);
+    $movementStatement = $pdo->prepare(
+        'SELECT m.movement_type, destination.class_name AS destination_class
+         FROM student_movements m
+         LEFT JOIN classes destination ON destination.id = m.to_class_id
+         WHERE m.student_id = :student_id AND m.academic_period = :period
+           AND m.movement_type IN (\'promotion\', \'graduation\')
+         ORDER BY m.created_at DESC, m.id DESC LIMIT 1'
+    );
+    // Kelulusan kelas ini sudah diproses? Jika ya, yang tidak ikut diluluskan dicetak TIDAK LULUS.
+    $graduationCheck = $pdo->prepare(
+        'SELECT COUNT(*) FROM student_movements
+         WHERE from_class_id = :class_id AND academic_period = :period AND movement_type = \'graduation\''
+    );
+    $graduationCheck->execute(['class_id' => $classId, 'period' => $period]);
+    $graduationProcessed = (int) $graduationCheck->fetchColumn() > 0;
     $printLocation = app_setting('report_print_location');
     $printFooter = app_setting('report_print_footer');
     $printDate = app_setting('report_print_date');
-    $printWatermark = app_setting('report_print_watermark', $schoolProfile['school_name']);
+    $printWatermark = app_setting('report_print_watermark');
+    $periodParts = explode(' - ', $period, 2);
+    $reportSchoolYear = $periodParts[0] ?? $period;
+    $reportSemester = $periodParts[1] ?? '';
+    $schoolAdministrativeAddress = implode(', ', array_filter([
+        $schoolProfile['district'] !== '' ? 'Kecamatan ' . $schoolProfile['district'] : '',
+        $schoolProfile['regency'] !== '' ? 'Kabupaten ' . $schoolProfile['regency'] : '',
+    ]));
+    if ($schoolProfile['province'] !== '') {
+        $schoolAdministrativeAddress .= ($schoolAdministrativeAddress !== '' ? ' - ' : '') . $schoolProfile['province'];
+    }
+    $indonesianMonths = [1 => 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
     ?>
-    <div class="page-heading no-print"><div><h2>Cetak rapor</h2><p>Pratinjau cetak hanya tersedia untuk rapor yang sudah diterbitkan.</p></div><button type="button" class="button primary" onclick="window.print()" <?= $printStudents === [] ? 'disabled' : '' ?>>Cetak / Simpan PDF</button></div>
+    <link rel="stylesheet" href="../assets/rapor-print.css?v=1">
+    <div class="page-heading no-print"><div><h2>Cetak rapor</h2><p>Pratinjau cetak hanya tersedia untuk rapor yang sudah diterbitkan.</p></div><button type="button" class="button primary" onclick="window.print()" <?= $pagesToPrint === [] ? 'disabled' : '' ?>>Cetak / Simpan PDF</button></div>
     <section class="panel no-print"><form method="get" class="toolbar"><input type="hidden" name="tab" value="report-print"><label>Kelas<select name="class_id"><?php foreach ($classes as $class): ?><option value="<?= (int) $class['id'] ?>" <?= (int) $class['id'] === $classId ? 'selected' : '' ?>><?= e($class['class_name']) ?></option><?php endforeach; ?></select></label><label>Periode<select name="period"><?php foreach ($periods as $periodOption): ?><option value="<?= e($periodOption) ?>" <?= $periodOption === $period ? 'selected' : '' ?>><?= e($periodOption) ?></option><?php endforeach; ?></select></label><button class="button outline">Tampilkan</button></form></section>
-    <?php if ($printStudents === []): ?><div class="notice no-print">Belum ada rapor terbit untuk kelas dan periode yang dipilih. Gunakan menu Kirim Nilai setelah semua syarat validasi terpenuhi.</div><?php endif; ?>
-    <?php foreach ($printStudents as $printStudent): ?>
-        <article class="report-paper operator-report-paper">
-            <?php if ($printWatermark !== ''): ?><div class="report-watermark" aria-hidden="true"><?= e($printWatermark) ?></div><?php endif; ?>
-            <header class="report-head"><p>MADRASAH TSANAWIYAH</p><h2><?= e($schoolProfile['school_name']) ?></h2><p><?= e(implode(' · ', array_filter([$schoolProfile['address'], $schoolProfile['district'], $schoolProfile['regency'], $schoolProfile['province']])) ?: 'Alamat madrasah belum diatur') ?></p><h2><?= e($printHeading) ?></h2><p><?= e($activeCurriculum) ?> · Tahun Pelajaran <?= e(substr($period, 0, 9)) ?></p></header>
-            <div class="report-meta"><div><span>Nama peserta didik</span><br><b><?= e($printStudent['full_name']) ?></b></div><div><span>NIS</span><br><b><?= e($printStudent['nis']) ?></b></div><div><span>Kelas</span><br><b><?= e($printStudent['class_name']) ?></b></div><div><span>Periode</span><br><b><?= e($period) ?></b></div></div>
-            <section class="panel"><div class="panel-head"><div><h3>Capaian hasil belajar</h3></div></div><div class="table-wrap"><table><thead><tr><th>NO</th><th>MATA PELAJARAN</th><th>TUGAS</th><th>PTS</th><th>PAS</th><th>NILAI AKHIR</th><th>CAPAIAN</th></tr></thead><tbody>
-            <?php foreach ($printStudent['grades'] as $index => $grade): ?><tr><td><?= $index + 1 ?></td><td><?= e($grade['subject_name']) ?></td><td><?= $grade['task_score'] !== null ? e(number_format((float) $grade['task_score'], 0)) : '—' ?></td><td><?= $grade['midterm_score'] !== null ? e(number_format((float) $grade['midterm_score'], 0)) : '—' ?></td><td><?= $grade['final_exam_score'] !== null ? e(number_format((float) $grade['final_exam_score'], 0)) : '—' ?></td><td><?= $grade['average_score'] !== null ? e(number_format((float) $grade['average_score'], 1, ',', '.')) : '—' ?></td><td><?= e($grade['achievement_note']) ?></td></tr><?php endforeach; ?>
-            </tbody></table></div></section>
-            <div class="report-meta"><div><span>Sakit</span><br><b><?= (int) ($printStudent['attendance_sick'] ?? 0) ?> hari</b></div><div><span>Izin</span><br><b><?= (int) ($printStudent['attendance_permit'] ?? 0) ?> hari</b></div><div><span>Tanpa keterangan</span><br><b><?= (int) ($printStudent['attendance_absent'] ?? 0) ?> hari</b></div><div><span>Ekstrakurikuler</span><br><b><?= e($printStudent['extracurricular'] ?: '—') ?></b></div></div>
-            <p><b>Perkembangan karakter</b><br><?= nl2br(e($printStudent['character_note'] ?? '')) ?></p><p><b>Catatan wali kelas</b><br><?= nl2br(e($printStudent['homeroom_note'] ?? '')) ?></p>
-            <div class="report-meta operator-signature"><div><span><?= e($printLocation ?: ($schoolProfile['district'] ?: $schoolProfile['regency'])) ?>, <?= e(date('d F Y', strtotime($printDate ?: $printStudent['generated_at']))) ?></span><br><b>Kepala Madrasah</b><br><br><br><b><?= e($schoolProfile['headmaster_name'] ?: ' ') ?></b><br><span><?= e($schoolProfile['headmaster_employee_number']) ?></span></div></div>
-            <?php if ($printFooter !== ''): ?><p class="muted operator-report-footer"><?= e($printFooter) ?></p><?php endif; ?>
+    <?php if ($printStudents === []): ?>
+        <div class="notice no-print">Belum ada rapor terbit untuk kelas dan periode yang dipilih. Gunakan menu Kirim Nilai setelah semua syarat validasi terpenuhi.</div>
+    <?php else: ?>
+        <section class="panel no-print"><div class="panel-head"><div><h3>Daftar rapor terbit</h3><p>Pilih siswa untuk melihat dan mencetak rapornya.</p></div><a class="button outline" href="index.php?tab=report-print&amp;class_id=<?= $classId ?>&amp;period=<?= e(urlencode($period)) ?>&amp;student_id=all">Tampilkan semua rapor</a></div>
+            <div class="table-wrap"><table><thead><tr><th>#</th><th>NIS</th><th>NAMA SISWA</th><th>AKSI</th></tr></thead><tbody>
+            <?php foreach ($printStudents as $index => $printStudent): ?><tr><td><?= $index + 1 ?></td><td><?= e($printStudent['nis']) ?></td><td class="name-cell"><?= e($printStudent['full_name']) ?></td><td><a class="button primary" href="index.php?tab=report-print&amp;class_id=<?= $classId ?>&amp;period=<?= rawurlencode($period) ?>&amp;student_id=<?= (int) $printStudent['student_id'] ?>">Cetak rapor</a></td></tr><?php endforeach; ?>
+            </tbody></table></div>
+        </section>
+    <?php endif; ?>
+    <?php if (!$printAll && $requestedStudentId > 0 && $selectedPrintStudent === null): ?><div class="notice no-print">Rapor siswa tidak ditemukan untuk kelas dan periode yang dipilih.</div><?php endif; ?>
+    <?php foreach ($pagesToPrint as $printStudent): ?>
+        <?php
+        // Kelompok PAI selalu di urutan pertama: Al Qur'an Hadis, Akidah Akhlak, Fikih, SKI.
+        $religiousGrades = [];
+        $otherGrades = [];
+        $reportTotalScore = 0;
+        foreach ($printStudent['grades'] as $grade) {
+            if ($grade['average_score'] !== null) {
+                $reportTotalScore += (int) round((float) $grade['average_score']);
+            }
+            if (subject_parent_group((string) $grade['subject_name']) === 'Agama') {
+                $religiousGrades[] = $grade;
+            } else {
+                $otherGrades[] = $grade;
+            }
+        }
+        $religiousRank = static function (string $name): int {
+            foreach (['/qur/i', '/a(k|q)idah/i', '/fi(k|q)/i', '/sejarah|ski/i'] as $rank => $pattern) {
+                if (preg_match($pattern, $name)) {
+                    return $rank;
+                }
+            }
+            return 9;
+        };
+        usort($religiousGrades, static function (array $left, array $right) use ($religiousRank): int {
+            return $religiousRank((string) $left['subject_name']) <=> $religiousRank((string) $right['subject_name']);
+        });
+
+        // Format isian: "Banjari:Sangat Baik, Futsal:Baik"
+        $activityRows = [];
+        foreach (preg_split('/[;,\r\n]+/', (string) ($printStudent['extracurricular'] ?? '')) as $item) {
+            $item = trim($item);
+            if ($item === '') {
+                continue;
+            }
+            $activityName = $item;
+            $predicate = '';
+            $description = '';
+            if (preg_match('/^(.+?)\s*[:=(]\s*(sangat baik|baik|cukup|kurang)\s*\)?$/i', $item, $match)) {
+                $activityName = trim($match[1]);
+                $predicate = ucwords(strtolower($match[2]));
+                $prefix = ['Sangat Baik' => 'Sangat aktif', 'Baik' => 'Aktif', 'Cukup' => 'Cukup aktif', 'Kurang' => 'Kurang aktif'][$predicate];
+                $description = $prefix . ' dalam kegiatan ' . $activityName;
+            }
+            $activityRows[] = [$activityName, $predicate, $description];
+        }
+        if ($activityRows === []) {
+            $activityRows[] = ['', '', ''];
+        }
+
+        $gradeLevel = (int) $printStudent['grade_level'];
+        $isEvenSemester = strcasecmp(trim($reportSemester), 'Genap') === 0;
+        $movementStatement->execute(['student_id' => $printStudent['student_id'], 'period' => $period]);
+        $reportMovement = $movementStatement->fetch() ?: null;
+        $resultTitle = $gradeLevel === 9 ? 'Keterangan Kelulusan' : 'Keterangan Kenaikan Kelas';
+        $resultLabel = '';
+        if (($reportMovement['movement_type'] ?? '') === 'graduation') {
+            $resultLabel = 'LULUS';
+        } elseif (($reportMovement['movement_type'] ?? '') === 'promotion') {
+            $resultLabel = 'Naik ke ' . ($reportMovement['destination_class'] ?: 'kelas berikutnya');
+        } elseif ($gradeLevel === 9 && $graduationProcessed) {
+            $resultLabel = 'TIDAK LULUS';
+        }
+
+        $signedAt = strtotime($printDate ?: $printStudent['generated_at']);
+        $signedDate = date('j', $signedAt) . ' ' . $indonesianMonths[(int) date('n', $signedAt)] . ' ' . date('Y', $signedAt);
+        $signedPlace = $printLocation ?: ($schoolProfile['district'] ?: $schoolProfile['regency']);
+        $pageLabel = $printStudent['class_name'] . '. _ ' . $printStudent['full_name'] . ' _ ' . ($printStudent['nisn'] ?: $printStudent['nis']);
+        $qrText = implode(' | ', [$schoolProfile['school_name'], $printStudent['full_name'], $printStudent['nisn'] ?: $printStudent['nis'], $printStudent['class_name'], $period]);
+        ?>
+        <article class="rapor-page">
+            <img class="rapor-seal" src="../assets/logo-kemenag.png" alt="">
+            <?php if ($printWatermark !== ''): ?><div class="rapor-watermark-text" aria-hidden="true"><?= e($printWatermark) ?></div><?php endif; ?>
+            <header class="rapor-kop">
+                <img src="../assets/logo-kemenag.png" alt="Logo Kementerian Agama">
+                <p class="rapor-ministry">KEMENTERIAN AGAMA REPUBLIK INDONESIA</p>
+                <p class="rapor-school"><?= e($schoolProfile['school_name']) ?></p>
+                <p class="rapor-address"><?= e($schoolProfile['address']) ?></p>
+                <p class="rapor-address"><?= e($schoolAdministrativeAddress) ?></p>
+            </header>
+            <div class="rapor-identity">
+                <dl>
+                    <dt>NAMA</dt><dd><?= e($printStudent['full_name']) ?></dd>
+                    <dt>NIS/NISN</dt><dd><?= e($printStudent['nis']) ?> / <?= e($printStudent['nisn'] ?: '-') ?></dd>
+                    <dt>Madrasah</dt><dd><?= e($schoolProfile['school_name']) ?></dd>
+                    <dt>Alamat</dt><dd><?= e($schoolProfile['address']) ?></dd>
+                </dl>
+                <dl>
+                    <dt>Kelas</dt><dd><?= e($printStudent['class_name']) ?></dd>
+                    <dt>Fase</dt><dd><?= $gradeLevel >= 7 && $gradeLevel <= 9 ? 'D' : '-' ?></dd>
+                    <dt>Semester</dt><dd><?= e($reportSemester) ?></dd>
+                    <dt>Tahun Ajaran</dt><dd><?= e($reportSchoolYear) ?></dd>
+                </dl>
+            </div>
+            <h1 class="rapor-title">CAPAIAN HASIL BELAJAR</h1>
+            <table class="rapor-table rapor-grades">
+                <colgroup><col style="width:16pt"><col style="width:128pt"><col style="width:52pt"><col></colgroup>
+                <thead><tr><th colspan="2">Mata Pelajaran</th><th>Nilai Akhir</th><th>Capaian Kompetensi</th></tr></thead>
+                <tbody>
+                <?php $subjectNumber = 0; ?>
+                <?php if ($religiousGrades !== []): $subjectNumber = 1; ?>
+                    <tr><td class="rapor-number" rowspan="<?= count($religiousGrades) + 1 ?>">1</td><td>Pendidikan Agama Islam</td><td></td><td></td></tr>
+                    <?php foreach ($religiousGrades as $index => $grade): ?>
+                        <tr><td><?= chr(65 + $index) ?>. <?= e($grade['subject_name']) ?></td><td class="rapor-score"><?= $grade['average_score'] !== null ? (int) round((float) $grade['average_score']) : '' ?></td><td class="rapor-competency" dir="auto"><?= e($grade['achievement_note']) ?></td></tr>
+                    <?php endforeach; ?>
+                <?php endif; ?>
+                <?php foreach ($otherGrades as $grade): ?>
+                    <tr><td class="rapor-number"><?= ++$subjectNumber ?></td><td><?= e($grade['subject_name']) ?></td><td class="rapor-score"><?= $grade['average_score'] !== null ? (int) round((float) $grade['average_score']) : '' ?></td><td class="rapor-competency"><?= e($grade['achievement_note']) ?></td></tr>
+                <?php endforeach; ?>
+                    <tr class="rapor-total"><td colspan="2">Jumlah</td><td class="rapor-score"><?= $reportTotalScore ?></td><td></td></tr>
+                </tbody>
+            </table>
+            <footer class="rapor-footer"><span><?= e($pageLabel) ?></span><span>Halaman 1</span></footer>
+        </article>
+        <article class="rapor-page">
+            <img class="rapor-seal" src="../assets/logo-kemenag.png" alt="">
+            <?php if ($printWatermark !== ''): ?><div class="rapor-watermark-text" aria-hidden="true"><?= e($printWatermark) ?></div><?php endif; ?>
+            <h2 class="rapor-section">Ekstrakurikuler</h2>
+            <table class="rapor-table rapor-activities">
+                <colgroup><col style="width:27pt"><col style="width:156pt"><col style="width:81pt"><col></colgroup>
+                <thead><tr><th>No</th><th>Kegiatan Ekstrakurikuler</th><th>Nilai</th><th>Keterangan</th></tr></thead>
+                <tbody>
+                <?php foreach ($activityRows as $index => [$activityName, $predicate, $description]): ?>
+                    <tr><th><?= $index + 1 ?></th><td class="rapor-bold"><?= e($activityName) ?></td><td class="rapor-center"><?= e($predicate) ?></td><td><?= e($description) ?></td></tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+            <h2 class="rapor-section">Prestasi</h2>
+            <table class="rapor-table">
+                <colgroup><col style="width:30pt"><col style="width:156pt"><col></colgroup>
+                <thead><tr><th>No</th><th>Jenis Prestasi</th><th>Keterangan</th></tr></thead>
+                <tbody><?php for ($number = 1; $number <= 3; $number++): ?><tr><th><?= $number ?></th><td></td><td></td></tr><?php endfor; ?></tbody>
+            </table>
+            <h2 class="rapor-section">Ketidakhadiran</h2>
+            <table class="rapor-table rapor-attendance">
+                <colgroup><col style="width:183pt"><col style="width:82pt"><col></colgroup>
+                <tbody>
+                    <tr><td class="rapor-bold">Sakit</td><td class="rapor-center"><?= (int) ($printStudent['attendance_sick'] ?? 0) ?></td><td>Hari</td></tr>
+                    <tr><td class="rapor-bold">Izin</td><td class="rapor-center"><?= (int) ($printStudent['attendance_permit'] ?? 0) ?></td><td>Hari</td></tr>
+                    <tr><td class="rapor-bold">Alpa</td><td class="rapor-center"><?= (int) ($printStudent['attendance_absent'] ?? 0) ?></td><td>Hari</td></tr>
+                </tbody>
+            </table>
+            <h2 class="rapor-section">Catatan Wali Kelas</h2>
+            <div class="rapor-box">
+                <?php if (trim((string) ($printStudent['character_note'] ?? '')) !== ''): ?><p><?= nl2br(e($printStudent['character_note'])) ?></p><?php endif; ?>
+                <?php if (trim((string) ($printStudent['homeroom_note'] ?? '')) !== ''): ?><p><?= nl2br(e($printStudent['homeroom_note'])) ?></p><?php endif; ?>
+            </div>
+            <h2 class="rapor-section">Tanggapan Orang Tua/Wali</h2>
+            <div class="rapor-box rapor-box-parent"></div>
+            <?php if ($isEvenSemester): ?><div class="rapor-result"><?= e($resultTitle) ?>:<b><?= e($resultLabel) ?></b></div><?php endif; ?>
+            <div class="rapor-signatures">
+                <div class="rapor-sign-parent">Orang Tua/Wali<span></span></div>
+                <div class="rapor-sign-homeroom"><?= e(implode(', ', array_filter([$signedPlace, $signedDate]))) ?><br>Wali Kelas<br><b><?= e($printStudent['homeroom_name'] ?: '') ?></b>NIP.</div>
+                <div class="rapor-qr" data-qr="<?= e($qrText) ?>"><img src="../assets/logo-kemenag.png" alt=""></div>
+                <div class="rapor-sign-head">Mengetahui<br>Kepala Madrasah<br><b><?= e($schoolProfile['headmaster_name']) ?></b>NIP. <?= e($schoolProfile['headmaster_employee_number']) ?></div>
+            </div>
+            <?php if ($printFooter !== ''): ?><p class="rapor-note"><?= e($printFooter) ?></p><?php endif; ?>
+            <footer class="rapor-footer"><span><?= e($pageLabel) ?></span><span>Halaman 2</span></footer>
         </article>
     <?php endforeach; ?>
+    <?php if ($pagesToPrint !== []): ?>
+        <script src="../assets/qrcode.js"></script>
+        <script>
+            qrcode.stringToBytes = qrcode.stringToBytesFuncs['UTF-8'];
+            document.querySelectorAll('[data-qr]').forEach(function (box) {
+                var code = qrcode(0, 'H');
+                code.addData(box.getAttribute('data-qr'));
+                code.make();
+                box.insertAdjacentHTML('afterbegin', code.createSvgTag({scalable: true, margin: 0}));
+            });
+        </script>
+    <?php endif; ?>
 <?php endif; ?>
 <script>
     (function () {
@@ -4584,6 +4813,45 @@ render_header($title, $tab, $user);
                 });
                 filterClasses(targetClass, targetGrade.value);
             }
+        }
+
+        var graduationForm = document.querySelector('[data-graduation-form]');
+        if (graduationForm) {
+            var graduateBoxes = Array.prototype.slice.call(graduationForm.querySelectorAll('input[name="student_ids[]"]'));
+            var graduateAll = graduationForm.querySelector('[data-graduate-all]');
+            var graduationPeriod = graduationForm.querySelector('[data-graduation-period]');
+            var selectedCount = function () {
+                return graduateBoxes.filter(function (box) { return box.checked; }).length;
+            };
+            var selectedYear = function () {
+                var option = graduationPeriod.selectedOptions[0];
+                return option ? option.getAttribute('data-year') : '';
+            };
+            var refreshGraduation = function () {
+                var year = selectedYear();
+                graduationForm.querySelector('[data-graduation-year]').textContent = year || '-';
+                graduateBoxes.forEach(function (box) {
+                    var label = box.closest('tr').querySelector('[data-graduation-label]');
+                    label.textContent = box.checked ? 'Lulus \u2192 Alumni ' + year : 'Belum diproses';
+                    label.className = 'badge ' + (box.checked ? 'green' : 'gray');
+                });
+                graduateAll.checked = graduateBoxes.length > 0 && selectedCount() === graduateBoxes.length;
+            };
+            graduateAll.addEventListener('change', function () {
+                graduateBoxes.forEach(function (box) { box.checked = graduateAll.checked; });
+                refreshGraduation();
+            });
+            graduateBoxes.forEach(function (box) { box.addEventListener('change', refreshGraduation); });
+            graduationPeriod.addEventListener('change', refreshGraduation);
+            graduationForm.addEventListener('submit', function (event) {
+                if (selectedCount() === 0) {
+                    event.preventDefault();
+                    window.alert('Pilih minimal satu siswa yang lulus.');
+                } else if (!window.confirm('Luluskan ' + selectedCount() + ' siswa dan masukkan ke alumni tahun ajaran ' + selectedYear() + '?')) {
+                    event.preventDefault();
+                }
+            });
+            refreshGraduation();
         }
 
         function csvCell(value) {
