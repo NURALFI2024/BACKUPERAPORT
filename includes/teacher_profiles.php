@@ -82,6 +82,18 @@ function teacher_photo_url(?string $photoPath): ?string
     return '../assets/' . $photoPath;
 }
 
+function teacher_profile_photo_url(?string $photoPath, string $gender): string
+{
+    $customPhoto = teacher_photo_url($photoPath);
+    if ($customPhoto !== null) {
+        return $customPhoto;
+    }
+
+    $filename = strtoupper($gender) === 'P' ? 'GURU PR.jpeg' : 'GURU LK.jpeg';
+
+    return '../assets/teacher-photos/' . $filename;
+}
+
 function teacher_birth_label(string $place, ?string $date): string
 {
     $place = trim($place);

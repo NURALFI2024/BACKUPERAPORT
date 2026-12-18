@@ -32,7 +32,7 @@
     <div class="page-heading"><div><h2>Dashboard Guru</h2><p>Profil guru dan ringkasan penugasan · <?= e($activePeriod ?: 'Periode belum diatur') ?></p></div></div>
     <div class="teacher-profile-grid">
         <section class="teacher-profile-card">
-            <span class="teacher-avatar"><?= e(mb_strtoupper(mb_substr($user['full_name'], 0, 1))) ?></span>
+            <img class="teacher-avatar" src="<?= e($teacherPhotoUrl) ?>" alt="Foto <?= e($user['full_name']) ?>">
             <h2><?= e($user['full_name']) ?></h2>
             <p><?= $user['role'] === 'wali' ? 'Guru · Wali kelas' : 'Guru' ?></p>
         </section>

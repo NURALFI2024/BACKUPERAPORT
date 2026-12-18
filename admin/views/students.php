@@ -86,7 +86,10 @@ $__whileIndex_3 = -1;
 while (++$__whileIndex_3 < count($__whileKeys_3)):
     $index = $__whileKeys_3[$__whileIndex_3];
     $student = $__whileItems_3[$__whileKeys_3[$__whileIndex_3]]; ?>
-                <?php $studentPhoto = student_photo_url(is_string($student['photo_path']) ? $student['photo_path'] : null); ?>
+                <?php $studentPhoto = student_profile_photo_url(
+                    is_string($student['photo_path']) ? $student['photo_path'] : null,
+                    (string) $student['gender']
+                ); ?>
                 <tr data-table-row>
                     <td data-row-number><?= $index + 1 ?></td>
                     <td><?php if ($studentPhoto !== null): ?><img class="student-table-photo" src="<?= e($studentPhoto) ?>" alt="Foto <?= e($student['full_name']) ?>"><?php else: ?><span class="student-photo-placeholder" aria-label="Foto belum tersedia"></span><?php endif; ?></td>
@@ -145,7 +148,10 @@ $__whileKeys_5 = array_keys($__whileItems_5);
 $__whileIndex_5 = -1;
 while (++$__whileIndex_5 < count($__whileKeys_5)):
     $student = $__whileItems_5[$__whileKeys_5[$__whileIndex_5]]; ?>
-        <?php $studentPhoto = student_photo_url(is_string($student['photo_path']) ? $student['photo_path'] : null); ?>
+        <?php $studentPhoto = student_profile_photo_url(
+            is_string($student['photo_path']) ? $student['photo_path'] : null,
+            (string) $student['gender']
+        ); ?>
         <dialog class="class-dialog student-dialog" id="student-edit-<?= (int) $student['id'] ?>">
             <div class="class-dialog-head"><div><h3>Edit Data Siswa</h3><p>Perbarui profil dan akun siswa.</p></div><button type="button" class="student-dialog-close" data-close-student-dialog>×</button></div>
             <form method="post" enctype="multipart/form-data">

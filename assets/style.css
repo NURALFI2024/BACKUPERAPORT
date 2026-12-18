@@ -224,7 +224,7 @@ tr:last-child td{border-bottom:0}
 .teacher-profile-grid{display:grid;grid-template-columns:minmax(230px,.8fr) minmax(0,2fr);gap:18px;margin-bottom:20px}
 .teacher-profile-card,.teacher-details{background:#fff;border:1px solid #dfe4e8;border-radius:4px}
 .teacher-profile-card{padding:22px;text-align:center}
-.teacher-avatar{width:112px;height:112px;margin:0 auto 15px;display:grid;place-items:center;border-radius:50%;background:#3498db;color:#fff;font-size:42px;font-weight:600}
+.teacher-avatar{width:112px;height:112px;margin:0 auto 15px;display:block;object-fit:cover;object-position:center top;border-radius:50%;background:#3498db;color:#fff;font-size:42px;font-weight:600}
 .teacher-profile-card h2{margin:0 0 5px;font-size:17px}
 .teacher-profile-card p{margin:0;color:#8b96a3;font-size:11px}
 .teacher-details{padding:12px 20px}
@@ -522,6 +522,9 @@ tr:last-child td{border-bottom:0}
 .student-filters .button,.student-movement-filters .button{min-height:29px;padding:5px 12px;border-radius:2px;font-size:10px}
 .student-data-table th,.student-data-table td{vertical-align:middle}
 .student-table-photo,.student-photo-placeholder{display:inline-block;width:37px;height:40px;border:1px solid #d5dce3;border-radius:50%;background:#eef2f6;object-fit:cover;vertical-align:middle}
+.student-dashboard-heading{align-items:center}
+.student-dashboard-profile{display:flex;align-items:center;gap:14px}
+.student-dashboard-photo{width:88px;height:88px;border:1px solid #d5dce3;border-radius:50%;background:#eef2f6;object-fit:cover;object-position:center top}
 .student-photo-placeholder{position:relative;background:#3498db;border:0}
 .student-photo-placeholder:before{position:absolute;top:7px;left:13px;width:11px;height:11px;border-radius:50%;background:#fff;content:""}
 .student-photo-placeholder:after{position:absolute;bottom:5px;left:8px;width:21px;height:13px;border-radius:12px 12px 5px 5px;background:#fff;content:""}

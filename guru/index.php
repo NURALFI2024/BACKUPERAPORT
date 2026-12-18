@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require __DIR__ . '/../config/database.php';
 require __DIR__ . '/../includes/layout.php';
+require_once __DIR__ . '/../includes/teacher_profiles.php';
 require __DIR__ . '/actions.php';
 
 $user = require_role('guru', 'wali');
@@ -35,9 +36,18 @@ $assignmentStatement = $pdo->prepare(
 $assignmentStatement->execute(['teacher' => $user['id']]);
 $assignments = $assignmentStatement->fetchAll();
 
-$teacherStatement = $pdo->prepare('SELECT employee_number FROM users WHERE id = :teacher');
+$teacherStatement = $pdo->prepare(
+    'SELECT u.employee_number, p.gender, p.photo_path
+     FROM users u LEFT JOIN teacher_profiles p ON p.teacher_id = u.id
+     WHERE u.id = :teacher'
+);
 $teacherStatement->execute(['teacher' => $user['id']]);
-$employeeNumber = $teacherStatement->fetchColumn();
+$teacherProfile = $teacherStatement->fetch() ?: [];
+$employeeNumber = $teacherProfile['employee_number'] ?? null;
+$teacherPhotoUrl = teacher_profile_photo_url(
+    is_string($teacherProfile['photo_path'] ?? null) ? $teacherProfile['photo_path'] : null,
+    is_string($teacherProfile['gender'] ?? null) ? $teacherProfile['gender'] : 'L'
+);
 
 handle_guru_post($pdo, $user, $periods, $homerooms);
 

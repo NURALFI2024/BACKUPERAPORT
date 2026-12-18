@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require __DIR__ . '/../config/database.php';
 require __DIR__ . '/../includes/layout.php';
+require_once __DIR__ . '/../includes/student_profiles.php';
 $user = require_role('siswa');
 $pdo = db();
 $assessmentSystem = app_setting('assessment_system', 'Kurikulum Merdeka');
@@ -12,7 +13,7 @@ $schoolProfile = $pdo->query('SELECT * FROM school_profile WHERE id = 1')->fetch
 $reportPrintDate = app_setting('report_print_date');
 $reportPrintWatermark = app_setting('report_print_watermark', (string) ($schoolProfile['school_name'] ?? ''));
 $statement = $pdo->prepare(
-    'SELECT s.id,s.nis,s.full_name,c.class_name,c.grade_level
+    'SELECT s.id,s.nis,s.full_name,s.gender,s.photo_path,c.class_name,c.grade_level
      FROM students s JOIN classes c ON c.id=s.class_id WHERE s.user_id=:user LIMIT 1'
 );
 $statement->execute(['user' => $user['id']]);
@@ -21,6 +22,10 @@ if (!$student) {
     http_response_code(404);
     exit('Akun siswa belum terhubung dengan data peserta didik. Hubungi operator madrasah.');
 }
+$studentPhotoUrl = student_profile_photo_url(
+    is_string($student['photo_path']) ? $student['photo_path'] : null,
+    (string) $student['gender']
+);
 
 $statement = $pdo->prepare(
     'SELECT r.academic_period, r.generated_at, r.class_id, c.class_name AS report_class_name
@@ -80,7 +85,12 @@ if ($report) {
 render_header('Rapor saya', 'dashboard', $user);
 ?>
 <?php if (!$report): ?>
-    <div class="page-heading"><div><h2>Assalamu'alaikum, <?= e($student['full_name']) ?></h2><p>Selamat datang di Rapor Digital Madrasah.</p></div></div>
+    <div class="page-heading student-dashboard-heading">
+        <div class="student-dashboard-profile">
+            <img class="student-dashboard-photo" src="<?= e($studentPhotoUrl) ?>" alt="Foto <?= e($student['full_name']) ?>">
+            <div><h2>Assalamu'alaikum, <?= e($student['full_name']) ?></h2><p>Selamat datang di Rapor Digital Madrasah.</p></div>
+        </div>
+    </div>
     <div class="stats-grid">
         <div class="stat-card"><span class="stat-label">NIS</span><strong class="stat-value" style="font-size:19px"><?= e($student['nis']) ?></strong><span class="stat-note">Nomor induk siswa</span></div>
         <div class="stat-card"><span class="stat-label">ROMBONGAN BELAJAR</span><strong class="stat-value"><?= e($student['class_name']) ?></strong><span class="stat-note">MTs · Kelas <?= (int) $student['grade_level'] ?></span></div>

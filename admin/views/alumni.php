@@ -38,7 +38,10 @@ while (++$__whileIndex_1 < count($__whileKeys_1)):
         </div>
         <div class="table-wrap"><table class="subject-data-table student-data-table" id="alumni-data">
             <thead><tr><th>No</th><th>Foto</th><th>NIS</th><th>NISN</th><th>Nama</th><th>L/P</th><th>TTL</th><th>Kelas Akhir</th><th>Keterangan</th><th>Aksi</th></tr></thead><tbody>
-            <?php $alumniIndex = 0; while ($alumniIndex < count($alumniRows)): ?><?php $alumni = $alumniRows[$alumniIndex]; $alumniPhoto = student_photo_url(is_string($alumni['photo_path']) ? $alumni['photo_path'] : null); ?>
+            <?php $alumniIndex = 0; while ($alumniIndex < count($alumniRows)): ?><?php $alumni = $alumniRows[$alumniIndex]; $alumniPhoto = student_profile_photo_url(
+                is_string($alumni['photo_path']) ? $alumni['photo_path'] : null,
+                (string) $alumni['gender']
+            ); ?>
                 <tr data-table-row><td data-row-number><?= $alumniIndex + 1 ?></td><td><?php if ($alumniPhoto !== null): ?><img class="student-table-photo" src="<?= e($alumniPhoto) ?>" alt="Foto <?= e($alumni['full_name']) ?>"><?php else: ?><span class="student-photo-placeholder"></span><?php endif; ?></td><td><?= e($alumni['nis']) ?></td><td><?= e($alumni['nisn'] ?? '-') ?></td><td class="name-cell"><?= e($alumni['full_name']) ?></td><td><?= e($alumni['gender']) ?></td><td><?= e(teacher_birth_label((string) $alumni['birth_place'], $alumni['birth_date'] !== null ? (string) $alumni['birth_date'] : null)) ?></td><td><?= e($alumni['class_name']) ?></td><td><span class="badge green">Lulus · <?= e($alumni['graduation_year']) ?></span></td><td><a class="student-edit-button" href="index.php?tab=student-history&amp;q=<?= rawurlencode((string) $alumni['nis']) ?>">Riwayat</a></td></tr>
             <?php $alumniIndex++; endwhile; ?>
             <tr class="subject-empty-row" data-table-empty hidden><td colspan="10">Tidak ada alumni yang sesuai.</td></tr>

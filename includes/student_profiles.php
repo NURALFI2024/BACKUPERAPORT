@@ -74,3 +74,15 @@ function student_photo_url(?string $photoPath): ?string
 
     return '../assets/' . $photoPath;
 }
+
+function student_profile_photo_url(?string $photoPath, string $gender): string
+{
+    $customPhoto = student_photo_url($photoPath);
+    if ($customPhoto !== null) {
+        return $customPhoto;
+    }
+
+    $filename = strtoupper($gender) === 'P' ? 'SISWA PR.jpeg' : 'SISWA LK.jpeg';
+
+    return '../assets/student-photos/' . $filename;
+}
