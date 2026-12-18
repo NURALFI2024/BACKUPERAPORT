@@ -10,7 +10,11 @@
     $requestedTeachingClassId = $_GET['class_id'] ?? 0;
     $requestedTeachingClassId = is_scalar($requestedTeachingClassId) ? (int) $requestedTeachingClassId : 0;
     $selectedTeachingClassId = 0;
-    foreach ($teachingClasses as $teachingClass) {
+    $__whileItems_0 = $teachingClasses;
+    $__whileKeys_0 = array_keys($__whileItems_0);
+    $__whileIndex_0 = -1;
+    while (++$__whileIndex_0 < count($__whileKeys_0)) {
+        $teachingClass = $__whileItems_0[$__whileKeys_0[$__whileIndex_0]];
         if ((int) $teachingClass['id'] === $requestedTeachingClassId) {
             $selectedTeachingClassId = $requestedTeachingClassId;
             break;
@@ -57,21 +61,30 @@
             <input type="hidden" name="tab" value="teaching">
             <label>Tingkat
                 <select name="teaching_grade" id="teaching-grade-filter">
-                    <?php foreach ([7 => 'VII', 8 => 'VIII', 9 => 'IX'] as $grade => $label): ?>
+                    <?php $__whileItems_1 = [7 => 'VII', 8 => 'VIII', 9 => 'IX'];
+$__whileKeys_1 = array_keys($__whileItems_1);
+$__whileIndex_1 = -1;
+while (++$__whileIndex_1 < count($__whileKeys_1)):
+    $grade = $__whileKeys_1[$__whileIndex_1];
+    $label = $__whileItems_1[$__whileKeys_1[$__whileIndex_1]]; ?>
                         <option value="<?= $grade ?>" <?= $selectedTeachingGrade === $grade ? 'selected' : '' ?>><?= e($label) ?></option>
-                    <?php endforeach; ?>
+                    <?php endwhile; ?>
                 </select>
             </label>
             <label>Kelas
                 <select name="class_id" id="teaching-class-filter">
                     <option value="">Pilih Kelas</option>
-                    <?php foreach ($classes as $class): ?>
+                    <?php $__whileItems_2 = $classes;
+$__whileKeys_2 = array_keys($__whileItems_2);
+$__whileIndex_2 = -1;
+while (++$__whileIndex_2 < count($__whileKeys_2)):
+    $class = $__whileItems_2[$__whileKeys_2[$__whileIndex_2]]; ?>
                         <option value="<?= (int) $class['id'] ?>" data-grade="<?= (int) $class['grade_level'] ?>"
                             <?= (int) $class['id'] === $selectedTeachingClassId ? 'selected' : '' ?>
                             <?= (int) $class['grade_level'] !== $selectedTeachingGrade ? 'hidden' : '' ?>>
                             <?= e($class['class_name']) ?>
                         </option>
-                    <?php endforeach; ?>
+                    <?php endwhile; ?>
                 </select>
             </label>
         </form>
@@ -82,9 +95,13 @@
                 <button class="class-tool-button" id="export-teaching" type="button">Excel</button>
                 <label>Show
                     <select id="teaching-page-size">
-                        <?php foreach ([10, 25, 50, 100] as $pageSize): ?>
+                        <?php $__whileItems_3 = [10, 25, 50, 100];
+$__whileKeys_3 = array_keys($__whileItems_3);
+$__whileIndex_3 = -1;
+while (++$__whileIndex_3 < count($__whileKeys_3)):
+    $pageSize = $__whileItems_3[$__whileKeys_3[$__whileIndex_3]]; ?>
                             <option value="<?= $pageSize ?>" <?= $pageSize === 10 ? 'selected' : '' ?>><?= $pageSize ?></option>
-                        <?php endforeach; ?>
+                        <?php endwhile; ?>
                     </select>
                     entries
                 </label>
@@ -106,13 +123,22 @@
                     <th scope="col">Aksi</th>
                 </tr></thead>
                 <tbody>
-                <?php foreach ($assignments as $index => $assignment): ?>
+                <?php $__whileItems_4 = $assignments;
+$__whileKeys_4 = array_keys($__whileItems_4);
+$__whileIndex_4 = -1;
+while (++$__whileIndex_4 < count($__whileKeys_4)):
+    $index = $__whileKeys_4[$__whileIndex_4];
+    $assignment = $__whileItems_4[$__whileKeys_4[$__whileIndex_4]]; ?>
                     <?php
                     $assignmentId = $assignment['assignment_id'] !== null ? (int) $assignment['assignment_id'] : 0;
                     $assignedTeacherId = $assignment['teacher_id'] !== null ? (int) $assignment['teacher_id'] : 0;
                     $assignedTeacherName = (string) ($assignment['teacher_name'] ?? '');
                     $activeTeacherExists = false;
-                    foreach ($teachers as $teacher) {
+                    $__whileItems_5 = $teachers;
+                    $__whileKeys_5 = array_keys($__whileItems_5);
+                    $__whileIndex_5 = -1;
+                    while (++$__whileIndex_5 < count($__whileKeys_5)) {
+                        $teacher = $__whileItems_5[$__whileKeys_5[$__whileIndex_5]];
                         if ((int) $teacher['id'] === $assignedTeacherId) {
                             $activeTeacherExists = true;
                             break;
@@ -143,11 +169,15 @@
                                     <?php if ($assignmentId > 0 && !$activeTeacherExists): ?>
                                         <option value="<?= $assignedTeacherId ?>" selected><?= e($teacherExportValue) ?></option>
                                     <?php endif; ?>
-                                    <?php foreach ($teachers as $teacher): ?>
+                                    <?php $__whileItems_6 = $teachers;
+$__whileKeys_6 = array_keys($__whileItems_6);
+$__whileIndex_6 = -1;
+while (++$__whileIndex_6 < count($__whileKeys_6)):
+    $teacher = $__whileItems_6[$__whileKeys_6[$__whileIndex_6]]; ?>
                                         <option value="<?= (int) $teacher['id'] ?>" <?= (int) $teacher['id'] === $assignedTeacherId ? 'selected' : '' ?>>
                                             <?= e($teacher['full_name']) ?>
                                         </option>
-                                    <?php endforeach; ?>
+                                    <?php endwhile; ?>
                                 </select>
                                 <noscript><button class="button secondary teaching-save-button">Simpan</button></noscript>
                             </form>
@@ -166,7 +196,7 @@
                             <?php else: ?>- <?php endif; ?>
                         </td>
                     </tr>
-                <?php endforeach; ?>
+                <?php endwhile; ?>
                 <tr id="teaching-empty-row" class="subject-empty-row" hidden><td colspan="8">Tidak ada mata pelajaran pada kelas ini.</td></tr>
                 </tbody>
             </table>
@@ -193,28 +223,40 @@
                 <div class="form-grid">
                     <label>Kelas
                         <select name="class_id" id="teaching-add-class" required>
-                            <?php foreach ($classes as $class): ?>
+                            <?php $__whileItems_7 = $classes;
+$__whileKeys_7 = array_keys($__whileItems_7);
+$__whileIndex_7 = -1;
+while (++$__whileIndex_7 < count($__whileKeys_7)):
+    $class = $__whileItems_7[$__whileKeys_7[$__whileIndex_7]]; ?>
                                 <option value="<?= (int) $class['id'] ?>" <?= (int) $class['id'] === $selectedTeachingClassId ? 'selected' : '' ?>><?= e($class['class_name']) ?></option>
-                            <?php endforeach; ?>
+                            <?php endwhile; ?>
                         </select>
                     </label>
                     <label>Mata Pelajaran
                         <select name="subject_id" id="teaching-add-subject" required>
                             <option value="">Pilih Mata Pelajaran</option>
-                            <?php foreach ($availableTeachingSubjects as $subjectOption): ?>
+                            <?php $__whileItems_8 = $availableTeachingSubjects;
+$__whileKeys_8 = array_keys($__whileItems_8);
+$__whileIndex_8 = -1;
+while (++$__whileIndex_8 < count($__whileKeys_8)):
+    $subjectOption = $__whileItems_8[$__whileKeys_8[$__whileIndex_8]]; ?>
                                 <option value="<?= (int) $subjectOption['subject_id'] ?>" data-class-id="<?= (int) $subjectOption['class_id'] ?>"
                                     <?= (int) $subjectOption['class_id'] !== $selectedTeachingClassId ? 'hidden' : '' ?>>
                                     <?= e($subjectOption['subject_name']) ?>
                                 </option>
-                            <?php endforeach; ?>
+                            <?php endwhile; ?>
                         </select>
                     </label>
                     <label>Guru
                         <select name="teacher_id" required>
                             <option value="">Pilih Guru</option>
-                            <?php foreach ($teachers as $teacher): ?>
+                            <?php $__whileItems_9 = $teachers;
+$__whileKeys_9 = array_keys($__whileItems_9);
+$__whileIndex_9 = -1;
+while (++$__whileIndex_9 < count($__whileKeys_9)):
+    $teacher = $__whileItems_9[$__whileKeys_9[$__whileIndex_9]]; ?>
                                 <option value="<?= (int) $teacher['id'] ?>"><?= e($teacher['full_name']) ?></option>
-                            <?php endforeach; ?>
+                            <?php endwhile; ?>
                         </select>
                     </label>
                 </div>
@@ -234,11 +276,15 @@
                 <label>Kelas Tujuan
                     <select name="target_class_id" required>
                         <option value="">Pilih Kelas</option>
-                        <?php foreach ($teachingClasses as $class): ?>
+                        <?php $__whileItems_10 = $teachingClasses;
+$__whileKeys_10 = array_keys($__whileItems_10);
+$__whileIndex_10 = -1;
+while (++$__whileIndex_10 < count($__whileKeys_10)):
+    $class = $__whileItems_10[$__whileKeys_10[$__whileIndex_10]]; ?>
                             <?php if ((int) $class['id'] !== $selectedTeachingClassId): ?>
                                 <option value="<?= (int) $class['id'] ?>"><?= e($class['class_name']) ?></option>
                             <?php endif; ?>
-                        <?php endforeach; ?>
+                        <?php endwhile; ?>
                     </select>
                 </label>
                 <div class="form-actions"><button class="button primary">Salin Mengajar</button><button type="button" class="button outline" data-close-teaching-dialog>Batal</button></div>

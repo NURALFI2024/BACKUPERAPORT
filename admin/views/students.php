@@ -33,15 +33,24 @@
         <div class="student-filters class-no-print">
             <label>Tingkat<select id="student-grade-filter" data-filter-class="student-class-filter">
                 <option value="all" <?= $studentGradeFilter === 'all' ? 'selected' : '' ?>>Semua Tingkat</option>
-                <?php foreach ($gradeLabels as $gradeValue => $gradeLabel): ?>
+                <?php $__whileItems_0 = $gradeLabels;
+$__whileKeys_0 = array_keys($__whileItems_0);
+$__whileIndex_0 = -1;
+while (++$__whileIndex_0 < count($__whileKeys_0)):
+    $gradeValue = $__whileKeys_0[$__whileIndex_0];
+    $gradeLabel = $__whileItems_0[$__whileKeys_0[$__whileIndex_0]]; ?>
                     <option value="<?= $gradeValue ?>" <?= $studentGradeFilter === (string) $gradeValue ? 'selected' : '' ?>><?= e($gradeLabel) ?></option>
-                <?php endforeach; ?>
+                <?php endwhile; ?>
             </select></label>
             <label>Kelas<select id="student-class-filter" data-filter-grade="student-grade-filter">
                 <option value="all">Semua Kelas</option>
-                <?php foreach ($classes as $class): ?>
+                <?php $__whileItems_1 = $classes;
+$__whileKeys_1 = array_keys($__whileItems_1);
+$__whileIndex_1 = -1;
+while (++$__whileIndex_1 < count($__whileKeys_1)):
+    $class = $__whileItems_1[$__whileKeys_1[$__whileIndex_1]]; ?>
                     <option value="<?= (int) $class['id'] ?>" data-grade="<?= (int) $class['grade_level'] ?>" <?= (int) $class['id'] === $studentClassFilter ? 'selected' : '' ?>><?= e($class['class_name']) ?></option>
-                <?php endforeach; ?>
+                <?php endwhile; ?>
             </select></label>
             <button class="button outline" type="button" id="apply-student-filter">Tampilkan</button>
         </div>
@@ -50,7 +59,11 @@
                 <button class="class-tool-button" type="button" data-table-copy="student-data">Copy</button>
                 <button class="class-tool-button" type="button" data-table-print="student-data">Print</button>
                 <button class="class-tool-button" type="button" data-table-export="student-data">Excel</button>
-                <label>Show <select data-table-size="student-data"><?php foreach ([10, 25, 50, 100] as $size): ?><option value="<?= $size ?>"><?= $size ?></option><?php endforeach; ?></select> entries</label>
+                <label>Show <select data-table-size="student-data"><?php $__whileItems_2 = [10, 25, 50, 100];
+$__whileKeys_2 = array_keys($__whileItems_2);
+$__whileIndex_2 = -1;
+while (++$__whileIndex_2 < count($__whileKeys_2)):
+    $size = $__whileItems_2[$__whileKeys_2[$__whileIndex_2]]; ?><option value="<?= $size ?>"><?= $size ?></option><?php endwhile; ?></select> entries</label>
             </div>
             <label class="class-search">Search: <input type="search" data-table-search="student-data" autocomplete="off"></label>
         </div>
@@ -67,7 +80,12 @@
                 <th scope="col" data-sort-column="8" aria-sort="none" tabindex="0">Status</th>
                 <th scope="col">Aksi</th>
             </tr></thead><tbody>
-            <?php foreach ($students as $index => $student): ?>
+            <?php $__whileItems_3 = $students;
+$__whileKeys_3 = array_keys($__whileItems_3);
+$__whileIndex_3 = -1;
+while (++$__whileIndex_3 < count($__whileKeys_3)):
+    $index = $__whileKeys_3[$__whileIndex_3];
+    $student = $__whileItems_3[$__whileKeys_3[$__whileIndex_3]]; ?>
                 <?php $studentPhoto = student_photo_url(is_string($student['photo_path']) ? $student['photo_path'] : null); ?>
                 <tr data-table-row>
                     <td data-row-number><?= $index + 1 ?></td>
@@ -89,7 +107,7 @@
                         </form>
                     </div></td>
                 </tr>
-            <?php endforeach; ?>
+            <?php endwhile; ?>
             <tr class="subject-empty-row" data-table-empty hidden><td colspan="10">Tidak ada data siswa yang sesuai.</td></tr>
             </tbody>
         </table></div>
@@ -110,7 +128,11 @@
                 <label>Jenis kelamin<select name="gender"><option value="L">Laki-laki</option><option value="P">Perempuan</option></select></label>
                 <label>Tempat lahir<input name="birth_place" maxlength="100"></label>
                 <label>Tanggal lahir<input type="date" name="birth_date"></label>
-                <label>Rombongan belajar<select name="class_id" required><option value="">Pilih kelas</option><?php foreach ($classes as $class): ?><option value="<?= (int) $class['id'] ?>"><?= e($class['class_name']) ?> · Tingkat <?= e($gradeLabels[(int) $class['grade_level']] ?? $class['grade_level']) ?></option><?php endforeach; ?></select></label>
+                <label>Rombongan belajar<select name="class_id" required><option value="">Pilih kelas</option><?php $__whileItems_4 = $classes;
+$__whileKeys_4 = array_keys($__whileItems_4);
+$__whileIndex_4 = -1;
+while (++$__whileIndex_4 < count($__whileKeys_4)):
+    $class = $__whileItems_4[$__whileKeys_4[$__whileIndex_4]]; ?><option value="<?= (int) $class['id'] ?>"><?= e($class['class_name']) ?> · Tingkat <?= e($gradeLabels[(int) $class['grade_level']] ?? $class['grade_level']) ?></option><?php endwhile; ?></select></label>
                 <label>Foto (JPG/PNG/WebP, maks. 2 MB)<input type="file" name="student_photo" accept="image/jpeg,image/png,image/webp"></label>
                 <label>Nama pengguna<input name="username" maxlength="40" autocomplete="username" required></label>
                 <label>Kata sandi awal<input type="password" name="password" minlength="8" maxlength="72" autocomplete="new-password" required></label>
@@ -118,7 +140,11 @@
             <div class="form-actions"><button class="button primary">Simpan siswa</button><button type="button" class="button outline" data-close-student-dialog>Batal</button></div>
         </form>
     </dialog>
-    <?php foreach ($students as $student): ?>
+    <?php $__whileItems_5 = $students;
+$__whileKeys_5 = array_keys($__whileItems_5);
+$__whileIndex_5 = -1;
+while (++$__whileIndex_5 < count($__whileKeys_5)):
+    $student = $__whileItems_5[$__whileKeys_5[$__whileIndex_5]]; ?>
         <?php $studentPhoto = student_photo_url(is_string($student['photo_path']) ? $student['photo_path'] : null); ?>
         <dialog class="class-dialog student-dialog" id="student-edit-<?= (int) $student['id'] ?>">
             <div class="class-dialog-head"><div><h3>Edit Data Siswa</h3><p>Perbarui profil dan akun siswa.</p></div><button type="button" class="student-dialog-close" data-close-student-dialog>×</button></div>
@@ -141,4 +167,4 @@
                 <div class="form-actions"><button class="button primary">Simpan perubahan</button><button type="button" class="button outline" data-close-student-dialog>Batal</button></div>
             </form>
         </dialog>
-    <?php endforeach; ?>
+    <?php endwhile; ?>

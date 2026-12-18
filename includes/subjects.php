@@ -8,7 +8,7 @@ function subject_parent_group(string $subjectName): string
         return '';
     }
 
-    foreach ([
+    $__whileItems_0 = [
         'ski',
         'skisejarahkebudayaanislam',
         'sejarahkebudayaanislam',
@@ -26,7 +26,11 @@ function subject_parent_group(string $subjectName): string
         'quranhadith',
         'fiqih',
         'fikih',
-    ] as $religiousSubject) {
+    ];
+    $__whileKeys_0 = array_keys($__whileItems_0);
+    $__whileIndex_0 = -1;
+    while (++$__whileIndex_0 < count($__whileKeys_0)) {
+        $religiousSubject = $__whileItems_0[$__whileKeys_0[$__whileIndex_0]];
         if ($compactName === $religiousSubject) {
             return 'Agama';
         }

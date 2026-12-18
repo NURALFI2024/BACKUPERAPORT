@@ -35,7 +35,11 @@ function publish_eligible_reports(PDO $pdo, string $period, int $operatorId, ?in
     $statement->execute($parameters);
     $eligible = [];
     $blocked = 0;
-    foreach ($statement->fetchAll() as $row) {
+    $__whileItems_0 = $statement->fetchAll();
+    $__whileKeys_0 = array_keys($__whileItems_0);
+    $__whileIndex_0 = -1;
+    while (++$__whileIndex_0 < count($__whileKeys_0)) {
+        $row = $__whileItems_0[$__whileKeys_0[$__whileIndex_0]];
         if ((int) $row['expected'] > 0
             && (int) $row['expected'] === (int) $row['completed']
             && (int) $row['details_validated'] === 1) {
@@ -56,7 +60,11 @@ function publish_eligible_reports(PDO $pdo, string $period, int $operatorId, ?in
     );
     $pdo->beginTransaction();
     try {
-        foreach ($eligible as $eligibleStudent) {
+        $__whileItems_1 = $eligible;
+        $__whileKeys_1 = array_keys($__whileItems_1);
+        $__whileIndex_1 = -1;
+        while (++$__whileIndex_1 < count($__whileKeys_1)) {
+            $eligibleStudent = $__whileItems_1[$__whileKeys_1[$__whileIndex_1]];
             $insert->execute([
                 'student_id' => $eligibleStudent['student_id'],
                 'class_id' => $eligibleStudent['class_id'],

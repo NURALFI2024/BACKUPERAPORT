@@ -5,7 +5,11 @@
         $period = $activePeriod;
     }
     $selectedAssignment = null;
-    foreach ($assignments as $assignment) {
+    $__whileItems_0 = $assignments;
+    $__whileKeys_0 = array_keys($__whileItems_0);
+    $__whileIndex_0 = -1;
+    while (++$__whileIndex_0 < count($__whileKeys_0)) {
+        $assignment = $__whileItems_0[$__whileKeys_0[$__whileIndex_0]];
         if ((int) $assignment['id'] === $assignmentId) {
             $selectedAssignment = $assignment;
             break;
@@ -35,19 +39,31 @@
     ?>
     <div class="page-heading"><div><h2>Input nilai</h2><p>Isi asesmen formatif dan sumatif serta deskripsi capaian pembelajaran.</p></div></div>
     <section class="panel">
-        <form method="get" class="toolbar"><input type="hidden" name="tab" value="grades"><label>Penugasan<select name="assignment_id"><?php foreach ($assignments as $assignment): ?><option value="<?= (int) $assignment['id'] ?>" <?= (int) $assignment['id'] === $assignmentId ? 'selected' : '' ?>><?= e($assignment['class_name'] . ' · ' . $assignment['subject_name']) ?></option><?php endforeach; ?></select></label><label>Periode<select name="period"><?php foreach ($periods as $periodOption): ?><option <?= $periodOption === $period ? 'selected' : '' ?>><?= e($periodOption) ?></option><?php endforeach; ?></select></label><button class="button outline">Tampilkan</button></form>
+        <form method="get" class="toolbar"><input type="hidden" name="tab" value="grades"><label>Penugasan<select name="assignment_id"><?php $__whileItems_1 = $assignments;
+$__whileKeys_1 = array_keys($__whileItems_1);
+$__whileIndex_1 = -1;
+while (++$__whileIndex_1 < count($__whileKeys_1)):
+    $assignment = $__whileItems_1[$__whileKeys_1[$__whileIndex_1]]; ?><option value="<?= (int) $assignment['id'] ?>" <?= (int) $assignment['id'] === $assignmentId ? 'selected' : '' ?>><?= e($assignment['class_name'] . ' · ' . $assignment['subject_name']) ?></option><?php endwhile; ?></select></label><label>Periode<select name="period"><?php $__whileItems_2 = $periods;
+$__whileKeys_2 = array_keys($__whileItems_2);
+$__whileIndex_2 = -1;
+while (++$__whileIndex_2 < count($__whileKeys_2)):
+    $periodOption = $__whileItems_2[$__whileKeys_2[$__whileIndex_2]]; ?><option <?= $periodOption === $period ? 'selected' : '' ?>><?= e($periodOption) ?></option><?php endwhile; ?></select></label><button class="button outline">Tampilkan</button></form>
         <?php if ($locked): ?><div class="alert error">Rapor untuk periode ini sudah diterbitkan operator dan nilainya dikunci.</div><?php endif; ?>
         <?php if ($selectedAssignment): ?>
             <?php if (!$studentRows): ?><div class="empty-state"><b>Belum ada siswa</b>Tambahkan siswa ke kelas ini melalui operator.</div><?php else: ?>
             <form method="post"><input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>"><input type="hidden" name="action" value="save_grades"><input type="hidden" name="return_tab" value="grades"><input type="hidden" name="assignment_id" value="<?= $assignmentId ?>"><input type="hidden" name="academic_period" value="<?= e($period) ?>">
                 <div class="table-wrap"><table><thead><tr><th>SISWA</th><th>TUGAS / FORMATIF</th><th>SUMATIF TENGAH</th><th>SUMATIF AKHIR</th><th>RERATA</th><th>DESKRIPSI CAPAIAN PEMBELAJARAN</th><th>STATUS</th></tr></thead><tbody>
-                <?php foreach ($studentRows as $student): ?><tr><td><div class="name-cell"><?= e($student['full_name']) ?></div><div class="sub-cell"><?= e($student['nis']) ?></div></td>
+                <?php $__whileItems_3 = $studentRows;
+$__whileKeys_3 = array_keys($__whileItems_3);
+$__whileIndex_3 = -1;
+while (++$__whileIndex_3 < count($__whileKeys_3)):
+    $student = $__whileItems_3[$__whileKeys_3[$__whileIndex_3]]; ?><tr><td><div class="name-cell"><?= e($student['full_name']) ?></div><div class="sub-cell"><?= e($student['nis']) ?></div></td>
                     <td><input type="number" min="0" max="100" step="0.01" name="students[<?= (int) $student['id'] ?>][task]" value="<?= e($student['task_score']) ?>" aria-label="Nilai tugas formatif <?= e($student['full_name']) ?>" required <?= $locked ? 'disabled' : '' ?> style="width:92px"></td>
                     <td><input type="number" min="0" max="100" step="0.01" name="students[<?= (int) $student['id'] ?>][midterm]" value="<?= e($student['midterm_score']) ?>" aria-label="Nilai sumatif tengah semester <?= e($student['full_name']) ?>" required <?= $locked ? 'disabled' : '' ?> style="width:75px"></td>
                     <td><input type="number" min="0" max="100" step="0.01" name="students[<?= (int) $student['id'] ?>][final]" value="<?= e($student['final_exam_score']) ?>" aria-label="Nilai sumatif akhir semester <?= e($student['full_name']) ?>" required <?= $locked ? 'disabled' : '' ?> style="width:75px"></td>
                     <td class="score"><?= $student['average_score'] !== null ? e(number_format((float) $student['average_score'], 1, ',', '.')) : '—' ?></td>
                     <td><input name="students[<?= (int) $student['id'] ?>][note]" value="<?= e($student['achievement_note']) ?>" placeholder="Capaian belajar..." aria-label="Deskripsi capaian <?= e($student['full_name']) ?>" maxlength="255" required <?= $locked ? 'disabled' : '' ?> style="width:210px"></td>
-                    <td><span class="badge <?= $student['status'] === 'validated' || $student['status'] === 'locked' ? 'green' : ($student['status'] === 'submitted' ? 'amber' : 'gray') ?>"><?= e($student['status'] ?? 'draft') ?></span></td></tr><?php endforeach; ?>
+                    <td><span class="badge <?= $student['status'] === 'validated' || $student['status'] === 'locked' ? 'green' : ($student['status'] === 'submitted' ? 'amber' : 'gray') ?>"><?= e($student['status'] ?? 'draft') ?></span></td></tr><?php endwhile; ?>
                 </tbody></table></div>
                 <?php if (!$locked): ?><div class="form-actions"><button class="button primary">Simpan &amp; kirim ke wali kelas</button><span class="muted">Nilai 0–100; isi komponen yang telah diasesmen.</span></div><?php endif; ?>
             </form>

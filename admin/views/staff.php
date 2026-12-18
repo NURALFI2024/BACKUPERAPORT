@@ -35,9 +35,13 @@
                 <button class="class-tool-button" id="export-teachers" type="button">Excel</button>
                 <label>Show
                     <select id="teacher-page-size">
-                        <?php foreach ([10, 25, 50, 100] as $pageSize): ?>
+                        <?php $__whileItems_0 = [10, 25, 50, 100];
+$__whileKeys_0 = array_keys($__whileItems_0);
+$__whileIndex_0 = -1;
+while (++$__whileIndex_0 < count($__whileKeys_0)):
+    $pageSize = $__whileItems_0[$__whileKeys_0[$__whileIndex_0]]; ?>
                             <option value="<?= $pageSize ?>" <?= $pageSize === 10 ? 'selected' : '' ?>><?= $pageSize ?></option>
-                        <?php endforeach; ?>
+                        <?php endwhile; ?>
                     </select>
                     entries
                 </label>
@@ -62,7 +66,12 @@
                     <th scope="col">Aksi</th>
                 </tr></thead>
                 <tbody>
-                <?php foreach ($teacherRows as $index => $teacher): ?>
+                <?php $__whileItems_1 = $teacherRows;
+$__whileKeys_1 = array_keys($__whileItems_1);
+$__whileIndex_1 = -1;
+while (++$__whileIndex_1 < count($__whileKeys_1)):
+    $index = $__whileKeys_1[$__whileIndex_1];
+    $teacher = $__whileItems_1[$__whileKeys_1[$__whileIndex_1]]; ?>
                     <?php $photoUrl = teacher_photo_url(is_string($teacher['photo_path']) ? $teacher['photo_path'] : null); ?>
                     <tr data-teacher-row>
                         <td data-row-number><?= $index + 1 ?></td>
@@ -98,7 +107,7 @@
                             </div>
                         </td>
                     </tr>
-                <?php endforeach; ?>
+                <?php endwhile; ?>
                 <tr id="teacher-empty-row" class="subject-empty-row" hidden><td colspan="11">Tidak ada data guru yang sesuai.</td></tr>
                 </tbody>
             </table>
@@ -114,7 +123,11 @@
             </nav>
         </div>
 
-        <?php foreach ($teacherRows as $teacher): ?>
+        <?php $__whileItems_2 = $teacherRows;
+$__whileKeys_2 = array_keys($__whileItems_2);
+$__whileIndex_2 = -1;
+while (++$__whileIndex_2 < count($__whileKeys_2)):
+    $teacher = $__whileItems_2[$__whileKeys_2[$__whileIndex_2]]; ?>
             <?php $photoUrl = teacher_photo_url(is_string($teacher['photo_path']) ? $teacher['photo_path'] : null); ?>
             <dialog class="class-dialog teacher-dialog" id="teacher-edit-<?= (int) $teacher['id'] ?>">
                 <div class="class-dialog-head">
@@ -151,7 +164,7 @@
                     </div>
                 </form>
             </dialog>
-        <?php endforeach; ?>
+        <?php endwhile; ?>
     </section>
 
     <dialog class="class-dialog teacher-dialog" id="teacher-create-dialog">

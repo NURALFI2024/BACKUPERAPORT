@@ -8,7 +8,11 @@ $periodRows = $pdo->query(
      ORDER BY school_year DESC, FIELD(semester, \'Ganjil\', \'Genap\'), id DESC'
 )->fetchAll();
 $activePeriodRow = null;
-foreach ($periodRows as $periodRow) {
+$__whileItems_0 = $periodRows;
+$__whileKeys_0 = array_keys($__whileItems_0);
+$__whileIndex_0 = -1;
+while (++$__whileIndex_0 < count($__whileKeys_0)) {
+    $periodRow = $__whileItems_0[$__whileKeys_0[$__whileIndex_0]];
     if ((int) $periodRow['is_active'] === 1) {
         $activePeriodRow = $periodRow;
         break;

@@ -21,7 +21,11 @@
         'teacher' => $user['id'],
     ]);
     $assignmentStatuses = [];
-    foreach ($gradeStatusStatement->fetchAll() as $statusRow) {
+    $__whileItems_0 = $gradeStatusStatement->fetchAll();
+    $__whileKeys_0 = array_keys($__whileItems_0);
+    $__whileIndex_0 = -1;
+    while (++$__whileIndex_0 < count($__whileKeys_0)) {
+        $statusRow = $__whileItems_0[$__whileKeys_0[$__whileIndex_0]];
         $assignmentStatuses[(int) $statusRow['assignment_id']] = $statusRow;
     }
     ?>
@@ -43,7 +47,11 @@
     <div class="notice curriculum-notice"><b>Sistem penilaian: <?= e($assessmentSystem) ?></b> · Nilai dan deskripsi capaian tersimpan sesuai periode akademik aktif.</div>
     <section class="panel"><div class="panel-head"><div><h3>Kelas Anda</h3><p>Status nilai · <?= e($activePeriod ?: 'Periode belum diatur') ?></p></div></div>
         <div class="table-wrap"><table><thead><tr><th>KELAS</th><th>MATA PELAJARAN</th><th>STATUS NILAI</th><th>AKSI</th></tr></thead><tbody>
-        <?php foreach ($assignments as $assignment):
+        <?php $__whileItems_1 = $assignments;
+$__whileKeys_1 = array_keys($__whileItems_1);
+$__whileIndex_1 = -1;
+while (++$__whileIndex_1 < count($__whileKeys_1)):
+    $assignment = $__whileItems_1[$__whileKeys_1[$__whileIndex_1]];
             $statusRow = $assignmentStatuses[(int) $assignment['id']] ?? null;
             $studentCount = (int) ($statusRow['student_count'] ?? 0);
             $completedCount = (int) ($statusRow['completed_count'] ?? 0);
@@ -72,7 +80,7 @@
             <td><span class="badge <?= e($gradeBadge) ?>"><?= e($gradeStatus) ?></span></td>
             <td><a class="button secondary" href="index.php?tab=grades&amp;assignment_id=<?= (int) $assignment['id'] ?>">Input nilai</a></td>
         </tr>
-        <?php endforeach; ?>
+        <?php endwhile; ?>
         <?php if ($assignments === []): ?><tr><td colspan="4" class="empty-state">Belum ada penugasan kelas atau mata pelajaran. Hubungi operator madrasah.</td></tr><?php endif; ?>
         </tbody></table></div>
     </section>

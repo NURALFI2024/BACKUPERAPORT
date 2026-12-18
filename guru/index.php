@@ -47,7 +47,11 @@ $teacherMenus = [
 if ($homerooms !== []) {
     $teacherMenus[] = ['homeroom', 'Wali kelas', 'index.php?tab=homeroom'];
 }
-foreach ($assignments as $assignment) {
+$__whileItems_0 = $assignments;
+$__whileKeys_0 = array_keys($__whileItems_0);
+$__whileIndex_0 = -1;
+while (++$__whileIndex_0 < count($__whileKeys_0)) {
+    $assignment = $__whileItems_0[$__whileKeys_0[$__whileIndex_0]];
     $teacherMenus[] = [
         'assignment_' . $assignment['id'],
         $assignment['subject_name'] . ' · ' . $assignment['class_name'],
@@ -58,7 +62,11 @@ foreach ($assignments as $assignment) {
 $activeMenu = $tab;
 if ($tab === 'grades') {
     $selectedAssignmentId = (int) ($_GET['assignment_id'] ?? ($assignments[0]['id'] ?? 0));
-    foreach ($assignments as $assignment) {
+    $__whileItems_1 = $assignments;
+    $__whileKeys_1 = array_keys($__whileItems_1);
+    $__whileIndex_1 = -1;
+    while (++$__whileIndex_1 < count($__whileKeys_1)) {
+        $assignment = $__whileItems_1[$__whileKeys_1[$__whileIndex_1]];
         if ((int) $assignment['id'] === $selectedAssignmentId) {
             $activeMenu = 'assignment_' . $assignment['id'];
             break;

@@ -96,7 +96,12 @@ function handle_admin_post(PDO $pdo, array $user, string $tab, array $validTabs,
                     $importError = 'Baris ' . $rowNumber . ' tidak dapat dibaca.';
                     break;
                 }
-                foreach ($row as $key => $value) {
+                $__whileItems_0 = $row;
+                $__whileKeys_0 = array_keys($__whileItems_0);
+                $__whileIndex_0 = -1;
+                while (++$__whileIndex_0 < count($__whileKeys_0)) {
+                    $key = $__whileKeys_0[$__whileIndex_0];
+                    $value = $__whileItems_0[$__whileKeys_0[$__whileIndex_0]];
                     if ($key !== 'kata_sandi_awal') {
                         $row[$key] = trim($value);
                     }
@@ -179,7 +184,12 @@ function handle_admin_post(PDO $pdo, array $user, string $tab, array $validTabs,
                 'headmaster_employee_number' => 30,
             ];
             $invalidLength = false;
-            foreach ($limits as $field => $limit) {
+            $__whileItems_1 = $limits;
+            $__whileKeys_1 = array_keys($__whileItems_1);
+            $__whileIndex_1 = -1;
+            while (++$__whileIndex_1 < count($__whileKeys_1)) {
+                $field = $__whileKeys_1[$__whileIndex_1];
+                $limit = $__whileItems_1[$__whileKeys_1[$__whileIndex_1]];
                 if (mb_strlen($profile[$field]) > $limit) {
                     $invalidLength = true;
                     break;
@@ -455,7 +465,11 @@ function handle_admin_post(PDO $pdo, array $user, string $tab, array $validTabs,
             }
             $ids = [];
             $validStudentIds = true;
-            foreach ($studentIds as $rawId) {
+            $__whileItems_2 = $studentIds;
+            $__whileKeys_2 = array_keys($__whileItems_2);
+            $__whileIndex_2 = -1;
+            while (++$__whileIndex_2 < count($__whileKeys_2)) {
+                $rawId = $__whileItems_2[$__whileKeys_2[$__whileIndex_2]];
                 $studentId = is_scalar($rawId) ? filter_var((string) $rawId, FILTER_VALIDATE_INT) : false;
                 if ($studentId === false || $studentId < 1) {
                     $validStudentIds = false;
@@ -475,7 +489,11 @@ function handle_admin_post(PDO $pdo, array $user, string $tab, array $validTabs,
                    AND s.status = \'active\''
             );
             $rows = [];
-            foreach ($ids as $id) {
+            $__whileItems_3 = $ids;
+            $__whileKeys_3 = array_keys($__whileItems_3);
+            $__whileIndex_3 = -1;
+            while (++$__whileIndex_3 < count($__whileKeys_3)) {
+                $id = $__whileItems_3[$__whileKeys_3[$__whileIndex_3]];
                 $studentQuery->execute(['student_id' => $id, 'source_class_id' => $sourceClassId]);
                 $studentRow = $studentQuery->fetch();
                 if (!$studentRow || (int) $studentRow['class_id'] === $destinationId) {
@@ -499,7 +517,11 @@ function handle_admin_post(PDO $pdo, array $user, string $tab, array $validTabs,
                     (student_id, movement_type, from_class_id, to_class_id, academic_period, note, changed_by)
                  VALUES (:student_id, :movement_type, :from_class_id, :to_class_id, :period, :note, :operator_id)'
             );
-            foreach ($rows as $studentRow) {
+            $__whileItems_4 = $rows;
+            $__whileKeys_4 = array_keys($__whileItems_4);
+            $__whileIndex_4 = -1;
+            while (++$__whileIndex_4 < count($__whileKeys_4)) {
+                $studentRow = $__whileItems_4[$__whileKeys_4[$__whileIndex_4]];
                 $moveStatement->execute(['class_id' => $destinationId, 'student_id' => $studentRow['id']]);
                 $historyStatement->execute([
                     'student_id' => $studentRow['id'],
@@ -534,7 +556,11 @@ function handle_admin_post(PDO $pdo, array $user, string $tab, array $validTabs,
             }
             $ids = [];
             $validStudentIds = true;
-            foreach ($studentIds as $rawId) {
+            $__whileItems_5 = $studentIds;
+            $__whileKeys_5 = array_keys($__whileItems_5);
+            $__whileIndex_5 = -1;
+            while (++$__whileIndex_5 < count($__whileKeys_5)) {
+                $rawId = $__whileItems_5[$__whileKeys_5[$__whileIndex_5]];
                 $studentId = is_scalar($rawId) ? filter_var((string) $rawId, FILTER_VALIDATE_INT) : false;
                 if ($studentId === false || $studentId < 1) {
                     $validStudentIds = false;
@@ -554,7 +580,11 @@ function handle_admin_post(PDO $pdo, array $user, string $tab, array $validTabs,
             );
             $pdo->beginTransaction();
             $graduateRows = [];
-            foreach ($ids as $id) {
+            $__whileItems_6 = $ids;
+            $__whileKeys_6 = array_keys($__whileItems_6);
+            $__whileIndex_6 = -1;
+            while (++$__whileIndex_6 < count($__whileKeys_6)) {
+                $id = $__whileItems_6[$__whileKeys_6[$__whileIndex_6]];
                 $graduateQuery->execute(['student_id' => $id]);
                 $studentRow = $graduateQuery->fetch();
                 if (!$studentRow || ($sourceClassId > 0 && (int) $studentRow['class_id'] !== $sourceClassId)) {
@@ -575,7 +605,11 @@ function handle_admin_post(PDO $pdo, array $user, string $tab, array $validTabs,
                     (student_id, movement_type, from_class_id, to_class_id, academic_period, note, changed_by)
                  VALUES (:student_id, \'graduation\', :from_class_id, NULL, :period, :note, :operator_id)'
             );
-            foreach ($graduateRows as $studentRow) {
+            $__whileItems_7 = $graduateRows;
+            $__whileKeys_7 = array_keys($__whileItems_7);
+            $__whileIndex_7 = -1;
+            while (++$__whileIndex_7 < count($__whileKeys_7)) {
+                $studentRow = $__whileItems_7[$__whileKeys_7[$__whileIndex_7]];
                 $graduateStatement->execute([
                     'graduation_year' => $graduationYear,
                     'student_id' => $studentRow['id'],
@@ -1136,7 +1170,12 @@ function handle_admin_post(PDO $pdo, array $user, string $tab, array $validTabs,
             [$subjectIds[$position], $subjectIds[$nextPosition]] = [$subjectIds[$nextPosition], $subjectIds[$position]];
             $pdo->beginTransaction();
             $updateOrder = $pdo->prepare('UPDATE subjects SET sort_order = :sort_order WHERE id = :id');
-            foreach ($subjectIds as $index => $orderedSubjectId) {
+            $__whileItems_8 = $subjectIds;
+            $__whileKeys_8 = array_keys($__whileItems_8);
+            $__whileIndex_8 = -1;
+            while (++$__whileIndex_8 < count($__whileKeys_8)) {
+                $index = $__whileKeys_8[$__whileIndex_8];
+                $orderedSubjectId = $__whileItems_8[$__whileKeys_8[$__whileIndex_8]];
                 $updateOrder->execute(['sort_order' => $index + 1, 'id' => $orderedSubjectId]);
             }
             $pdo->commit();
@@ -1270,7 +1309,11 @@ function handle_admin_post(PDO $pdo, array $user, string $tab, array $validTabs,
             $copiedCount = 0;
             $skippedCount = 0;
             $pdo->beginTransaction();
-            foreach ($sourceAssignments as $sourceAssignment) {
+            $__whileItems_9 = $sourceAssignments;
+            $__whileKeys_9 = array_keys($__whileItems_9);
+            $__whileIndex_9 = -1;
+            while (++$__whileIndex_9 < count($__whileKeys_9)) {
+                $sourceAssignment = $__whileItems_9[$__whileKeys_9[$__whileIndex_9]];
                 if (!in_array($sourceAssignment['role'], ['guru', 'wali'], true)
                     || (int) $sourceAssignment['is_active'] !== 1) {
                     $skippedCount++;
@@ -1604,7 +1647,12 @@ function handle_admin_post(PDO $pdo, array $user, string $tab, array $validTabs,
                  ON DUPLICATE KEY UPDATE kkm = VALUES(kkm)'
             );
             $validValues = [];
-            foreach ($kkmValues as $subjectId => $rawKkm) {
+            $__whileItems_10 = $kkmValues;
+            $__whileKeys_10 = array_keys($__whileItems_10);
+            $__whileIndex_10 = -1;
+            while (++$__whileIndex_10 < count($__whileKeys_10)) {
+                $subjectId = $__whileKeys_10[$__whileIndex_10];
+                $rawKkm = $__whileItems_10[$__whileKeys_10[$__whileIndex_10]];
                 $subjectId = (int) $subjectId;
                 if (!is_scalar($rawKkm)) {
                     flash('Semua KKM wajib berupa angka dari 0 sampai 100.', 'error');
@@ -1628,7 +1676,12 @@ function handle_admin_post(PDO $pdo, array $user, string $tab, array $validTabs,
                 break;
             }
             $pdo->beginTransaction();
-            foreach ($validValues as $subjectId => $kkm) {
+            $__whileItems_11 = $validValues;
+            $__whileKeys_11 = array_keys($__whileItems_11);
+            $__whileIndex_11 = -1;
+            while (++$__whileIndex_11 < count($__whileKeys_11)) {
+                $subjectId = $__whileKeys_11[$__whileIndex_11];
+                $kkm = $__whileItems_11[$__whileKeys_11[$__whileIndex_11]];
                 $saveKkm->execute([
                     'class_id' => $classId,
                     'subject_id' => $subjectId,
@@ -1702,7 +1755,12 @@ function handle_admin_post(PDO $pdo, array $user, string $tab, array $validTabs,
                 flash('Periksa panjang isian dan format tanggal cetak (YYYY-MM-DD).', 'error');
                 break;
             }
-            foreach ($settings as $key => $value) {
+            $__whileItems_12 = $settings;
+            $__whileKeys_12 = array_keys($__whileItems_12);
+            $__whileIndex_12 = -1;
+            while (++$__whileIndex_12 < count($__whileKeys_12)) {
+                $key = $__whileKeys_12[$__whileIndex_12];
+                $value = $__whileItems_12[$__whileKeys_12[$__whileIndex_12]];
                 save_app_setting($key, $value);
             }
             save_app_setting('report_print_date', $printDate);

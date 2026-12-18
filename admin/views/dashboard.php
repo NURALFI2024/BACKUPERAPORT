@@ -38,11 +38,15 @@
     <section class="rdm-info"><h3>Info RDM</h3><p>Selamat datang di Rapor Digital Madrasah <?= e($schoolProfile['school_name']) ?>. Gunakan menu di samping untuk mengelola data guru, siswa, kegiatan kokurikuler, dan penerbitan rapor.</p><p>Periode akademik aktif: <b><?= e($activePeriod ?: 'Belum diatur') ?></b>.</p><b>Madrasah Maju, Bermutu, Mendunia</b></section>
     <section class="panel dashboard-section"><div class="panel-head"><div><h3>Aktivitas rapor &amp; nilai</h3><p>Catatan data terbaru yang tersimpan di sistem</p></div></div>
         <div class="table-wrap"><table class="activity-table"><thead><tr><th>USER</th><th>LEVEL</th><th>AKTIVITAS</th><th>WAKTU</th></tr></thead><tbody>
-        <?php foreach ($recentActivities as $activity): ?><tr>
+        <?php $__whileItems_0 = $recentActivities;
+$__whileKeys_0 = array_keys($__whileItems_0);
+$__whileIndex_0 = -1;
+while (++$__whileIndex_0 < count($__whileKeys_0)):
+    $activity = $__whileItems_0[$__whileKeys_0[$__whileIndex_0]]; ?><tr>
             <td><div class="activity-person"><span class="activity-avatar"><?= e(mb_strtoupper(mb_substr($activity['actor'], 0, 1))) ?></span><?= e($activity['actor']) ?></div></td>
             <td><?= e($activity['actor_role']) ?></td><td><?= e($activity['action_text']) ?></td>
             <td><?= e(date('d M Y H:i', strtotime($activity['occurred_at']))) ?></td>
-        </tr><?php endforeach; ?>
+        </tr><?php endwhile; ?>
         <?php if ($recentActivities === []): ?><tr><td colspan="4" class="empty-state">Belum ada aktivitas rapor atau nilai.</td></tr><?php endif; ?>
         </tbody></table></div>
     </section>

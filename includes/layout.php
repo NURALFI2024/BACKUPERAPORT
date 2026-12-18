@@ -62,7 +62,11 @@ function render_header(string $title, string $active, array $user, ?array $menuO
         ],
     };
     if ($dashboardLayout && $user['role'] !== 'operator') {
-        foreach ($menus as &$menu) {
+        $__whileItems_0 =& $menus;
+        $__whileKeys_0 = array_keys($__whileItems_0);
+        $__whileIndex_0 = -1;
+        while (++$__whileIndex_0 < count($__whileKeys_0)) {
+            $menu =& $__whileItems_0[$__whileKeys_0[$__whileIndex_0]];
             $menu = array_pad($menu, 6, null);
             $menu[3] = $menu[3] ?? match ($menu[0]) {
                 'dashboard' => '▦',
@@ -99,7 +103,11 @@ function render_header(string $title, string $active, array $user, ?array $menuO
                     <details class="side-period-picker">
                         <summary class="side-period"><?= e($periodLabel) ?></summary>
                         <div class="side-period-menu">
-                            <?php foreach ($periods as $periodOption):
+                            <?php $__whileItems_1 = $periods;
+$__whileKeys_1 = array_keys($__whileItems_1);
+$__whileIndex_1 = -1;
+while (++$__whileIndex_1 < count($__whileKeys_1)):
+    $periodOption = $__whileItems_1[$__whileKeys_1[$__whileIndex_1]];
                                 $optionParts = explode(' - ', $periodOption, 2);
                                 $optionLabel = isset($optionParts[1])
                                     ? 'SEMESTER ' . mb_strtoupper($optionParts[1]) . ' · ' . $optionParts[0]
@@ -114,7 +122,7 @@ function render_header(string $title, string $active, array $user, ?array $menuO
                                         <?= e($optionLabel) ?>
                                     </button>
                                 </form>
-                            <?php endforeach; ?>
+                            <?php endwhile; ?>
                         </div>
                     </details>
                 <?php else: ?>
@@ -131,7 +139,11 @@ function render_header(string $title, string $active, array $user, ?array $menuO
         <nav class="side-nav">
             <?php if ($dashboardLayout): ?>
                 <?php $currentGroup = null; ?>
-                <?php foreach ($menus as $menu): ?>
+                <?php $__whileItems_2 = $menus;
+$__whileKeys_2 = array_keys($__whileItems_2);
+$__whileIndex_2 = -1;
+while (++$__whileIndex_2 < count($__whileKeys_2)):
+    $menu = $__whileItems_2[$__whileKeys_2[$__whileIndex_2]]; ?>
                     <?php [$key, $label, $href, $icon, $group, $children] = array_pad($menu, 6, null); ?>
                     <?php if ($group !== $currentGroup): ?>
                         <?php if ($group !== null): ?><div class="side-label"><?= e($group) ?></div><?php endif; ?>
@@ -145,9 +157,13 @@ function render_header(string $title, string $active, array $user, ?array $menuO
                                 <span class="submenu-chevron" aria-hidden="true">⌄</span>
                             </summary>
                             <div class="submenu-links">
-                                <?php foreach ($children as [$childKey, $childLabel, $childHref]): ?>
+                                <?php $__whileItems_3 = $children;
+$__whileKeys_3 = array_keys($__whileItems_3);
+$__whileIndex_3 = -1;
+while (++$__whileIndex_3 < count($__whileKeys_3)):
+    [$childKey, $childLabel, $childHref] = $__whileItems_3[$__whileKeys_3[$__whileIndex_3]]; ?>
                                     <a class="<?= $active === $childKey ? 'active' : '' ?>" href="<?= e($childHref) ?>"><?= e($childLabel) ?></a>
-                                <?php endforeach; ?>
+                                <?php endwhile; ?>
                             </div>
                         </details>
                     <?php else: ?>
@@ -155,13 +171,17 @@ function render_header(string $title, string $active, array $user, ?array $menuO
                             <span class="nav-icon" aria-hidden="true"><?= e($icon) ?></span><?= e($label) ?>
                         </a>
                     <?php endif; ?>
-                <?php endforeach; ?>
+                <?php endwhile; ?>
             <?php else: ?>
-                <?php foreach ($menus as [$key, $label, $href]): ?>
+                <?php $__whileItems_4 = $menus;
+$__whileKeys_4 = array_keys($__whileItems_4);
+$__whileIndex_4 = -1;
+while (++$__whileIndex_4 < count($__whileKeys_4)):
+    [$key, $label, $href] = $__whileItems_4[$__whileKeys_4[$__whileIndex_4]]; ?>
                     <a class="<?= $active === $key ? 'active' : '' ?>" href="<?= e($href) ?>">
                         <span class="nav-dot"></span><?= e($label) ?>
                     </a>
-                <?php endforeach; ?>
+                <?php endwhile; ?>
             <?php endif; ?>
         </nav>
         <?php if (!$dashboardLayout): ?>

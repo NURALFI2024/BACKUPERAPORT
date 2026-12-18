@@ -10,9 +10,13 @@
                 <label>Induk<select id="subject-parent-group" name="parent_group"><option value="" <?= ($subjectToEdit['parent_group'] ?? '') === '' ? 'selected' : '' ?>>Kosong</option><option value="Agama" <?= ($subjectToEdit['parent_group'] ?? '') === 'Agama' ? 'selected' : '' ?>>Agama</option></select><small class="muted">Otomatis untuk SKI, Akidah, Akidah Akhlak, Al-Qur'an Hadist, dan Fiqih.</small></label>
                 <label>Kelompok<select name="curriculum_group"><option <?= ($subjectToEdit['curriculum_group'] ?? 'Intrakurikuler') === 'Intrakurikuler' ? 'selected' : '' ?>>Intrakurikuler</option><option <?= ($subjectToEdit['curriculum_group'] ?? '') === 'Madrasah' ? 'selected' : '' ?>>Madrasah</option><option <?= ($subjectToEdit['curriculum_group'] ?? '') === 'Muatan Lokal' ? 'selected' : '' ?>>Muatan Lokal</option></select></label>
                 <fieldset class="curriculum-checkboxes"><legend>Kurikulum berlaku</legend>
-                    <?php foreach (curriculum_options() as $curriculumOption): ?>
+                    <?php $__whileItems_0 = curriculum_options();
+$__whileKeys_0 = array_keys($__whileItems_0);
+$__whileIndex_0 = -1;
+while (++$__whileIndex_0 < count($__whileKeys_0)):
+    $curriculumOption = $__whileItems_0[$__whileKeys_0[$__whileIndex_0]]; ?>
                         <label><input type="checkbox" name="curriculums[]" value="<?= e($curriculumOption) ?>" <?= in_array($curriculumOption, $subjectCurriculums, true) ? 'checked' : '' ?>> <?= e($curriculumOption) ?></label>
-                    <?php endforeach; ?>
+                    <?php endwhile; ?>
                     <small class="muted">Mapel Madrasah dan Muatan Lokal tetap dapat dipakai sebagai tambahan.</small>
                 </fieldset>
                 <label>Jurusan<input name="major" maxlength="100" required value="<?= e($subjectToEdit['major'] ?? 'UMUM') ?>"></label>
@@ -57,9 +61,13 @@
             <label for="subject-curriculum-filter">Kurikulum</label>
             <select id="subject-curriculum-filter">
                 <option value="all">Semua kurikulum</option>
-                <?php foreach (curriculum_options() as $curriculumOption): ?>
+                <?php $__whileItems_1 = curriculum_options();
+$__whileKeys_1 = array_keys($__whileItems_1);
+$__whileIndex_1 = -1;
+while (++$__whileIndex_1 < count($__whileKeys_1)):
+    $curriculumOption = $__whileItems_1[$__whileKeys_1[$__whileIndex_1]]; ?>
                     <option value="<?= e($curriculumOption) ?>" <?= $activeCurriculum === $curriculumOption ? 'selected' : '' ?>><?= e($curriculumOption) ?></option>
-                <?php endforeach; ?>
+                <?php endwhile; ?>
             </select>
         </div>
         <div class="class-table-tools subject-no-print">
@@ -69,9 +77,13 @@
                 <button class="class-tool-button" id="export-subjects" type="button">Excel</button>
                 <label>Show
                     <select id="subject-page-size">
-                        <?php foreach ([10, 25, 50, 100] as $pageSize): ?>
+                        <?php $__whileItems_2 = [10, 25, 50, 100];
+$__whileKeys_2 = array_keys($__whileItems_2);
+$__whileIndex_2 = -1;
+while (++$__whileIndex_2 < count($__whileKeys_2)):
+    $pageSize = $__whileItems_2[$__whileKeys_2[$__whileIndex_2]]; ?>
                             <option value="<?= $pageSize ?>"><?= $pageSize ?></option>
-                        <?php endforeach; ?>
+                        <?php endwhile; ?>
                     </select>
                     entries
                 </label>
@@ -81,12 +93,16 @@
             </label>
         </div>
         <div class="table-wrap"><table class="subject-data-table" id="subject-data-table"><thead><tr><th scope="col" data-sort-column="0" aria-sort="none" tabindex="0" aria-label="Urutkan berdasarkan nomor">Nomor</th><th scope="col" data-sort-column="1" aria-sort="none" tabindex="0" aria-label="Urutkan berdasarkan kode">Kode</th><th scope="col" data-sort-column="2" aria-sort="none" tabindex="0" aria-label="Urutkan berdasarkan mata pelajaran">Mata Pelajaran</th><th scope="col" data-sort-column="3" aria-sort="none" tabindex="0" aria-label="Urutkan berdasarkan induk">Induk</th><th scope="col" data-sort-column="4" aria-sort="none" tabindex="0" aria-label="Urutkan berdasarkan kelompok">Kelompok</th><th scope="col" data-sort-column="5" aria-sort="none" tabindex="0" aria-label="Urutkan berdasarkan jurusan">Jurusan</th><th scope="col" data-sort-column="6" aria-sort="none" tabindex="0" aria-label="Urutkan berdasarkan JJM">JJM</th><th scope="col" data-sort-column="7" aria-sort="none" tabindex="0" aria-label="Urutkan berdasarkan urutan">Urutan</th><th scope="col">Aksi</th></tr></thead><tbody>
-        <?php foreach ($subjects as $subject): ?><tr data-subject-row data-curriculums="<?= e((string) $subject['curricula']) ?>"><td data-row-number></td><td><?= e($subject['subject_code']) ?></td><td class="name-cell"><?= e($subject['subject_name']) ?></td><td><?= e($subject['parent_group'] ?: '-') ?></td><td><?= e($subject['curriculum_group']) ?></td><td><?= e($subject['major']) ?></td><td><?= (int) $subject['weekly_hours'] ?: '-' ?></td><td><?= (int) $subject['sort_order'] ?></td><td><div class="inline-form">
+        <?php $__whileItems_3 = $subjects;
+$__whileKeys_3 = array_keys($__whileItems_3);
+$__whileIndex_3 = -1;
+while (++$__whileIndex_3 < count($__whileKeys_3)):
+    $subject = $__whileItems_3[$__whileKeys_3[$__whileIndex_3]]; ?><tr data-subject-row data-curriculums="<?= e((string) $subject['curricula']) ?>"><td data-row-number></td><td><?= e($subject['subject_code']) ?></td><td class="name-cell"><?= e($subject['subject_name']) ?></td><td><?= e($subject['parent_group'] ?: '-') ?></td><td><?= e($subject['curriculum_group']) ?></td><td><?= e($subject['major']) ?></td><td><?= (int) $subject['weekly_hours'] ?: '-' ?></td><td><?= (int) $subject['sort_order'] ?></td><td><div class="inline-form">
             <form method="post"><input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>"><input type="hidden" name="action" value="move_subject"><input type="hidden" name="return_tab" value="subjects"><input type="hidden" name="subject_id" value="<?= (int) $subject['id'] ?>"><input type="hidden" name="direction" value="up"><button class="button secondary" aria-label="Naikkan urutan">↑</button></form>
             <form method="post"><input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>"><input type="hidden" name="action" value="move_subject"><input type="hidden" name="return_tab" value="subjects"><input type="hidden" name="subject_id" value="<?= (int) $subject['id'] ?>"><input type="hidden" name="direction" value="down"><button class="button secondary" aria-label="Turunkan urutan">↓</button></form>
             <a class="button outline" href="index.php?tab=subjects&amp;edit_subject_id=<?= (int) $subject['id'] ?>">Ubah</a>
             <form method="post" onsubmit="return confirm('Hapus mata pelajaran ini? Mapel yang sudah memiliki penugasan tidak dapat dihapus.')"><input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>"><input type="hidden" name="action" value="delete_subject"><input type="hidden" name="return_tab" value="subjects"><input type="hidden" name="subject_id" value="<?= (int) $subject['id'] ?>"><button class="button danger">Hapus</button></form>
-        </div></td></tr><?php endforeach; ?>
+        </div></td></tr><?php endwhile; ?>
         <tr id="subject-empty-row" class="subject-empty-row" hidden><td colspan="9">Tidak ada mata pelajaran yang cocok.</td></tr>
         </tbody></table></div>
         <div class="class-table-footer subject-no-print">

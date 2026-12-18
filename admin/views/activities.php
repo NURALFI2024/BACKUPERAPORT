@@ -28,9 +28,14 @@
             <label for="coordinator-grade-filter">Tingkat</label>
             <select id="coordinator-grade-filter" name="grade_level">
                 <option value="all" <?= $coordinatorGrade === 'all' ? 'selected' : '' ?>>--Pilih--</option>
-                <?php foreach ($gradeLabels as $gradeValue => $gradeLabel): ?>
+                <?php $__whileItems_0 = $gradeLabels;
+$__whileKeys_0 = array_keys($__whileItems_0);
+$__whileIndex_0 = -1;
+while (++$__whileIndex_0 < count($__whileKeys_0)):
+    $gradeValue = $__whileKeys_0[$__whileIndex_0];
+    $gradeLabel = $__whileItems_0[$__whileKeys_0[$__whileIndex_0]]; ?>
                     <option value="<?= $gradeValue ?>" <?= $coordinatorGrade === (string) $gradeValue ? 'selected' : '' ?>><?= e($gradeLabel) ?></option>
-                <?php endforeach; ?>
+                <?php endwhile; ?>
             </select>
         </form>
         <div class="class-table-tools coordinator-table-tools class-no-print" data-table-tools="coordinator-data">
@@ -40,9 +45,13 @@
                 <button class="class-tool-button" type="button" data-table-export="coordinator-data">Excel</button>
                 <label>Show
                     <select data-table-size="coordinator-data">
-                        <?php foreach ([10, 25, 50, 100] as $pageSize): ?>
+                        <?php $__whileItems_1 = [10, 25, 50, 100];
+$__whileKeys_1 = array_keys($__whileItems_1);
+$__whileIndex_1 = -1;
+while (++$__whileIndex_1 < count($__whileKeys_1)):
+    $pageSize = $__whileItems_1[$__whileKeys_1[$__whileIndex_1]]; ?>
                             <option value="<?= $pageSize ?>"><?= $pageSize ?></option>
-                        <?php endforeach; ?>
+                        <?php endwhile; ?>
                     </select>
                     entries
                 </label>
@@ -60,7 +69,11 @@
                     <th data-sort-column="7">Koordinator</th><th>Aksi</th>
                 </tr></thead>
                 <tbody>
-                    <?php foreach ($coordinatorClasses as $class): ?>
+                    <?php $__whileItems_2 = $coordinatorClasses;
+$__whileKeys_2 = array_keys($__whileItems_2);
+$__whileIndex_2 = -1;
+while (++$__whileIndex_2 < count($__whileKeys_2)):
+    $class = $__whileItems_2[$__whileKeys_2[$__whileIndex_2]]; ?>
                         <?php $curriculumLabel = $class['curriculum'] === 'Kurikulum Merdeka' ? 'Kurmer' : ($class['curriculum'] === 'Kurikulum 2013' ? 'K13' : $class['curriculum']); ?>
                         <tr data-table-row>
                             <td data-row-number></td>
@@ -93,7 +106,7 @@
                                 </div>
                             </td>
                         </tr>
-                    <?php endforeach; ?>
+                    <?php endwhile; ?>
                     <tr class="class-empty-row" data-table-empty><td colspan="9">Tidak ada data kelas.</td></tr>
                 </tbody>
             </table>
@@ -117,9 +130,13 @@
             <label>Koordinator
                 <select name="teacher_id" id="coordinator-dialog-teacher" required>
                     <option value="">Pilih koordinator</option>
-                    <?php foreach ($teachers as $teacher): ?>
+                    <?php $__whileItems_3 = $teachers;
+$__whileKeys_3 = array_keys($__whileItems_3);
+$__whileIndex_3 = -1;
+while (++$__whileIndex_3 < count($__whileKeys_3)):
+    $teacher = $__whileItems_3[$__whileKeys_3[$__whileIndex_3]]; ?>
                         <option value="<?= (int) $teacher['id'] ?>"><?= e($teacher['full_name']) ?></option>
-                    <?php endforeach; ?>
+                    <?php endwhile; ?>
                 </select>
             </label>
             <div class="form-actions"><button class="button primary" type="submit">Simpan</button></div>

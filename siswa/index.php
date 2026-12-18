@@ -32,7 +32,11 @@ $statement->execute(['student' => $student['id']]);
 $reports = $statement->fetchAll();
 $period = (string) ($_GET['period'] ?? ($reports[0]['academic_period'] ?? ''));
 $report = null;
-foreach ($reports as $availableReport) {
+$__whileItems_0 = $reports;
+$__whileKeys_0 = array_keys($__whileItems_0);
+$__whileIndex_0 = -1;
+while (++$__whileIndex_0 < count($__whileKeys_0)) {
+    $availableReport = $__whileItems_0[$__whileKeys_0[$__whileIndex_0]];
     if ($availableReport['academic_period'] === $period) {
         $report = $availableReport;
         break;
@@ -86,7 +90,11 @@ render_header('Rapor saya', 'dashboard', $user);
     <?php if ($reports): ?>
         <section class="panel"><div class="panel-head"><div><h3>Rapor digital</h3><p>Pilih periode untuk melihat hasil belajar Anda.</p></div></div>
             <div class="table-wrap"><table><thead><tr><th>PERIODE</th><th>TANGGAL TERBIT</th><th>STATUS</th><th>AKSI</th></tr></thead><tbody>
-            <?php foreach ($reports as $availableReport): ?><tr><td class="name-cell"><?= e($availableReport['academic_period']) ?></td><td><?= e(date('d M Y', strtotime($availableReport['generated_at']))) ?></td><td><span class="badge green">Terbit</span></td><td><a class="button secondary" href="index.php?period=<?= rawurlencode($availableReport['academic_period']) ?>">Lihat rapor</a></td></tr><?php endforeach; ?>
+            <?php $__whileItems_1 = $reports;
+$__whileKeys_1 = array_keys($__whileItems_1);
+$__whileIndex_1 = -1;
+while (++$__whileIndex_1 < count($__whileKeys_1)):
+    $availableReport = $__whileItems_1[$__whileKeys_1[$__whileIndex_1]]; ?><tr><td class="name-cell"><?= e($availableReport['academic_period']) ?></td><td><?= e(date('d M Y', strtotime($availableReport['generated_at']))) ?></td><td><span class="badge green">Terbit</span></td><td><a class="button secondary" href="index.php?period=<?= rawurlencode($availableReport['academic_period']) ?>">Lihat rapor</a></td></tr><?php endwhile; ?>
             </tbody></table></div>
         </section>
     <?php else: ?>
@@ -96,7 +104,11 @@ render_header('Rapor saya', 'dashboard', $user);
     <div class="page-heading no-print">
         <div><h2>Rapor hasil belajar</h2><p>Rapor digital Anda sudah divalidasi dan diterbitkan operator.</p></div>
         <div class="toolbar" style="margin:0">
-            <?php if (count($reports) > 1): ?><label>Periode<select onchange="location.href='index.php?period='+encodeURIComponent(this.value)"><?php foreach ($reports as $availableReport): ?><option value="<?= e($availableReport['academic_period']) ?>" <?= $availableReport['academic_period'] === $period ? 'selected' : '' ?>><?= e($availableReport['academic_period']) ?></option><?php endforeach; ?></select></label><?php endif; ?>
+            <?php if (count($reports) > 1): ?><label>Periode<select onchange="location.href='index.php?period='+encodeURIComponent(this.value)"><?php $__whileItems_2 = $reports;
+$__whileKeys_2 = array_keys($__whileItems_2);
+$__whileIndex_2 = -1;
+while (++$__whileIndex_2 < count($__whileKeys_2)):
+    $availableReport = $__whileItems_2[$__whileKeys_2[$__whileIndex_2]]; ?><option value="<?= e($availableReport['academic_period']) ?>" <?= $availableReport['academic_period'] === $period ? 'selected' : '' ?>><?= e($availableReport['academic_period']) ?></option><?php endwhile; ?></select></label><?php endif; ?>
             <button type="button" class="button primary" onclick="window.print()">Cetak / Simpan PDF</button>
         </div>
     </div>
@@ -123,7 +135,12 @@ render_header('Rapor saya', 'dashboard', $user);
         <section class="panel">
             <div class="panel-head"><div><h3>A. Capaian hasil belajar</h3><p>Nilai asesmen dan deskripsi capaian per mata pelajaran</p></div></div>
             <div class="table-wrap"><table><thead><tr><th>NO</th><th>MATA PELAJARAN</th><th>TUGAS</th><th>PTS</th><th>PAS</th><th>NILAI AKHIR</th><th>CAPAIAN PEMBELAJARAN</th></tr></thead><tbody>
-            <?php foreach ($grades as $index => $grade): ?><tr><td><?= $index + 1 ?></td><td><div class="name-cell"><?= e($grade['subject_name']) ?></div><div class="sub-cell"><?= e($grade['curriculum_group']) ?></div></td><td><?= $grade['task_score'] !== null ? e(number_format((float) $grade['task_score'], 0)) : '—' ?></td><td><?= $grade['midterm_score'] !== null ? e(number_format((float) $grade['midterm_score'], 0)) : '—' ?></td><td><?= $grade['final_exam_score'] !== null ? e(number_format((float) $grade['final_exam_score'], 0)) : '—' ?></td><td class="score"><?= $grade['average_score'] !== null ? e(number_format((float) $grade['average_score'], 1, ',', '.')) : '—' ?></td><td><?= e($grade['achievement_note'] ?: 'Capaian pembelajaran sedang berkembang.') ?></td></tr><?php endforeach; ?>
+            <?php $__whileItems_3 = $grades;
+$__whileKeys_3 = array_keys($__whileItems_3);
+$__whileIndex_3 = -1;
+while (++$__whileIndex_3 < count($__whileKeys_3)):
+    $index = $__whileKeys_3[$__whileIndex_3];
+    $grade = $__whileItems_3[$__whileKeys_3[$__whileIndex_3]]; ?><tr><td><?= $index + 1 ?></td><td><div class="name-cell"><?= e($grade['subject_name']) ?></div><div class="sub-cell"><?= e($grade['curriculum_group']) ?></div></td><td><?= $grade['task_score'] !== null ? e(number_format((float) $grade['task_score'], 0)) : '—' ?></td><td><?= $grade['midterm_score'] !== null ? e(number_format((float) $grade['midterm_score'], 0)) : '—' ?></td><td><?= $grade['final_exam_score'] !== null ? e(number_format((float) $grade['final_exam_score'], 0)) : '—' ?></td><td class="score"><?= $grade['average_score'] !== null ? e(number_format((float) $grade['average_score'], 1, ',', '.')) : '—' ?></td><td><?= e($grade['achievement_note'] ?: 'Capaian pembelajaran sedang berkembang.') ?></td></tr><?php endwhile; ?>
             </tbody></table></div>
         </section>
         <?php if ($details): ?>
@@ -142,7 +159,11 @@ render_header('Rapor saya', 'dashboard', $user);
         <?php if ($projects): ?>
         <section class="panel">
             <div class="panel-head"><div><h3>C. Projek Penguatan Profil Pelajar Pancasila dan Rahmatan lil Alamin</h3><p>Catatan perkembangan projek kelas</p></div></div>
-            <div class="table-wrap"><table><thead><tr><th>TEMA</th><th>NAMA PROJEK</th><th>CATATAN CAPAIAN</th></tr></thead><tbody><?php foreach ($projects as $project): ?><tr><td><?= e($project['theme']) ?></td><td class="name-cell"><?= e($project['project_name']) ?></td><td><?= e($project['achievement_note']) ?></td></tr><?php endforeach; ?></tbody></table></div>
+            <div class="table-wrap"><table><thead><tr><th>TEMA</th><th>NAMA PROJEK</th><th>CATATAN CAPAIAN</th></tr></thead><tbody><?php $__whileItems_4 = $projects;
+$__whileKeys_4 = array_keys($__whileItems_4);
+$__whileIndex_4 = -1;
+while (++$__whileIndex_4 < count($__whileKeys_4)):
+    $project = $__whileItems_4[$__whileKeys_4[$__whileIndex_4]]; ?><tr><td><?= e($project['theme']) ?></td><td class="name-cell"><?= e($project['project_name']) ?></td><td><?= e($project['achievement_note']) ?></td></tr><?php endwhile; ?></tbody></table></div>
         </section>
         <?php endif; ?>
         <div class="report-meta" style="margin-top:30px"><div><span>Validasi wali kelas</span><br><b><?= e($details['validator'] ?? 'Wali kelas') ?></b></div><div><span><?= e($reportPrintLocation ?: ($schoolProfile['district'] ?? $schoolProfile['regency'] ?? '')) ?>, <?= e(date('d F Y', strtotime($reportPrintDate ?: $report['generated_at']))) ?></span><br><b>Kepala madrasah</b><br><br><b><?= e($schoolProfile['headmaster_name'] ?? '') ?: 'Belum diatur' ?></b><br><span><?= e($schoolProfile['headmaster_employee_number'] ?? '') ?></span></div><div><span>Status dokumen</span><br><b>Terbit · <?= e(date('d M Y', strtotime($report['generated_at']))) ?></b></div></div>

@@ -58,7 +58,12 @@ function handle_guru_post(PDO $pdo, array $user, array $periods, array $homeroom
         );
         $pdo->beginTransaction();
         $savedCount = 0;
-        foreach ($students as $studentId => $scores) {
+        $__whileItems_0 = $students;
+        $__whileKeys_0 = array_keys($__whileItems_0);
+        $__whileIndex_0 = -1;
+        while (++$__whileIndex_0 < count($__whileKeys_0)) {
+            $studentId = $__whileKeys_0[$__whileIndex_0];
+            $scores = $__whileItems_0[$__whileKeys_0[$__whileIndex_0]];
             if (!is_array($scores)) {
                 continue;
             }
@@ -71,7 +76,11 @@ function handle_guru_post(PDO $pdo, array $user, array $periods, array $homeroom
                 continue;
             }
             $values = [];
-            foreach (['task', 'midterm', 'final'] as $field) {
+            $__whileItems_1 = ['task', 'midterm', 'final'];
+            $__whileKeys_1 = array_keys($__whileItems_1);
+            $__whileIndex_1 = -1;
+            while (++$__whileIndex_1 < count($__whileKeys_1)) {
+                $field = $__whileItems_1[$__whileKeys_1[$__whileIndex_1]];
                 $raw = trim((string) ($scores[$field] ?? ''));
                 if ($raw === '') {
                     $pdo->rollBack();
@@ -204,7 +213,11 @@ function handle_guru_post(PDO $pdo, array $user, array $periods, array $homeroom
         $statement->execute(['period' => $period, 'detail_period' => $period, 'class_id' => $classId, 'school_year' => substr($period, 0, 9)]);
         $rows = $statement->fetchAll();
         $incomplete = count($rows) === 0;
-        foreach ($rows as $row) {
+        $__whileItems_2 = $rows;
+        $__whileKeys_2 = array_keys($__whileItems_2);
+        $__whileIndex_2 = -1;
+        while (++$__whileIndex_2 < count($__whileKeys_2)) {
+            $row = $__whileItems_2[$__whileKeys_2[$__whileIndex_2]];
             if ((int) $row['expected'] === 0
                 || (int) $row['expected'] !== (int) $row['completed']
                 || $row['details_validated'] === null) {

@@ -34,7 +34,11 @@
                AND g.status IN (\'validated\', \'locked\')
              ORDER BY sub.curriculum_group, sub.sort_order, sub.subject_name'
         );
-        foreach ($printStudents as &$printStudent) {
+        $__whileItems_0 =& $printStudents;
+        $__whileKeys_0 = array_keys($__whileItems_0);
+        $__whileIndex_0 = -1;
+        while (++$__whileIndex_0 < count($__whileKeys_0)) {
+            $printStudent =& $__whileItems_0[$__whileKeys_0[$__whileIndex_0]];
             $gradeStatement->execute([
                 'student_id' => $printStudent['student_id'],
                 'grade_period' => $period,
@@ -45,7 +49,11 @@
     }
     $requestedStudentId = (int) ($_GET['student_id'] ?? 0);
     $selectedPrintStudent = null;
-    foreach ($printStudents as $candidateStudent) {
+    $__whileItems_1 = $printStudents;
+    $__whileKeys_1 = array_keys($__whileItems_1);
+    $__whileIndex_1 = -1;
+    while (++$__whileIndex_1 < count($__whileKeys_1)) {
+        $candidateStudent = $__whileItems_1[$__whileKeys_1[$__whileIndex_1]];
         if ((int) $candidateStudent['student_id'] === $requestedStudentId) {
             $selectedPrintStudent = $candidateStudent;
             break;
@@ -87,24 +95,45 @@
     ?>
     <link rel="stylesheet" href="../assets/rapor-print.css?v=1">
     <div class="page-heading no-print"><div><h2>Cetak rapor</h2><p>Pratinjau cetak hanya tersedia untuk rapor yang sudah diterbitkan.</p></div><button type="button" class="button primary" onclick="window.print()" <?= $pagesToPrint === [] ? 'disabled' : '' ?>>Cetak / Simpan PDF</button></div>
-    <section class="panel no-print"><form method="get" class="toolbar"><input type="hidden" name="tab" value="report-print"><label>Kelas<select name="class_id"><?php foreach ($classes as $class): ?><option value="<?= (int) $class['id'] ?>" <?= (int) $class['id'] === $classId ? 'selected' : '' ?>><?= e($class['class_name']) ?></option><?php endforeach; ?></select></label><label>Periode<select name="period"><?php foreach ($periods as $periodOption): ?><option value="<?= e($periodOption) ?>" <?= $periodOption === $period ? 'selected' : '' ?>><?= e($periodOption) ?></option><?php endforeach; ?></select></label><button class="button outline">Tampilkan</button></form></section>
+    <section class="panel no-print"><form method="get" class="toolbar"><input type="hidden" name="tab" value="report-print"><label>Kelas<select name="class_id"><?php $__whileItems_2 = $classes;
+$__whileKeys_2 = array_keys($__whileItems_2);
+$__whileIndex_2 = -1;
+while (++$__whileIndex_2 < count($__whileKeys_2)):
+    $class = $__whileItems_2[$__whileKeys_2[$__whileIndex_2]]; ?><option value="<?= (int) $class['id'] ?>" <?= (int) $class['id'] === $classId ? 'selected' : '' ?>><?= e($class['class_name']) ?></option><?php endwhile; ?></select></label><label>Periode<select name="period"><?php $__whileItems_3 = $periods;
+$__whileKeys_3 = array_keys($__whileItems_3);
+$__whileIndex_3 = -1;
+while (++$__whileIndex_3 < count($__whileKeys_3)):
+    $periodOption = $__whileItems_3[$__whileKeys_3[$__whileIndex_3]]; ?><option value="<?= e($periodOption) ?>" <?= $periodOption === $period ? 'selected' : '' ?>><?= e($periodOption) ?></option><?php endwhile; ?></select></label><button class="button outline">Tampilkan</button></form></section>
     <?php if ($printStudents === []): ?>
         <div class="notice no-print">Belum ada rapor terbit untuk kelas dan periode yang dipilih. Gunakan menu Kirim Nilai setelah semua syarat validasi terpenuhi.</div>
     <?php else: ?>
         <section class="panel no-print"><div class="panel-head"><div><h3>Daftar rapor terbit</h3><p>Pilih siswa untuk melihat dan mencetak rapornya.</p></div><a class="button outline" href="index.php?tab=report-print&amp;class_id=<?= $classId ?>&amp;period=<?= e(urlencode($period)) ?>&amp;student_id=all">Tampilkan semua rapor</a></div>
             <div class="table-wrap"><table><thead><tr><th>#</th><th>NIS</th><th>NAMA SISWA</th><th>AKSI</th></tr></thead><tbody>
-            <?php foreach ($printStudents as $index => $printStudent): ?><tr><td><?= $index + 1 ?></td><td><?= e($printStudent['nis']) ?></td><td class="name-cell"><?= e($printStudent['full_name']) ?></td><td><a class="button primary" href="index.php?tab=report-print&amp;class_id=<?= $classId ?>&amp;period=<?= rawurlencode($period) ?>&amp;student_id=<?= (int) $printStudent['student_id'] ?>">Cetak rapor</a></td></tr><?php endforeach; ?>
+            <?php $__whileItems_4 = $printStudents;
+$__whileKeys_4 = array_keys($__whileItems_4);
+$__whileIndex_4 = -1;
+while (++$__whileIndex_4 < count($__whileKeys_4)):
+    $index = $__whileKeys_4[$__whileIndex_4];
+    $printStudent = $__whileItems_4[$__whileKeys_4[$__whileIndex_4]]; ?><tr><td><?= $index + 1 ?></td><td><?= e($printStudent['nis']) ?></td><td class="name-cell"><?= e($printStudent['full_name']) ?></td><td><a class="button primary" href="index.php?tab=report-print&amp;class_id=<?= $classId ?>&amp;period=<?= rawurlencode($period) ?>&amp;student_id=<?= (int) $printStudent['student_id'] ?>">Cetak rapor</a></td></tr><?php endwhile; ?>
             </tbody></table></div>
         </section>
     <?php endif; ?>
     <?php if (!$printAll && $requestedStudentId > 0 && $selectedPrintStudent === null): ?><div class="notice no-print">Rapor siswa tidak ditemukan untuk kelas dan periode yang dipilih.</div><?php endif; ?>
-    <?php foreach ($pagesToPrint as $printStudent): ?>
+    <?php $__whileItems_5 = $pagesToPrint;
+$__whileKeys_5 = array_keys($__whileItems_5);
+$__whileIndex_5 = -1;
+while (++$__whileIndex_5 < count($__whileKeys_5)):
+    $printStudent = $__whileItems_5[$__whileKeys_5[$__whileIndex_5]]; ?>
         <?php
         // Kelompok PAI selalu di urutan pertama: Al Qur'an Hadis, Akidah Akhlak, Fikih, SKI.
         $religiousGrades = [];
         $otherGrades = [];
         $reportTotalScore = 0;
-        foreach ($printStudent['grades'] as $grade) {
+        $__whileItems_6 = $printStudent['grades'];
+        $__whileKeys_6 = array_keys($__whileItems_6);
+        $__whileIndex_6 = -1;
+        while (++$__whileIndex_6 < count($__whileKeys_6)) {
+            $grade = $__whileItems_6[$__whileKeys_6[$__whileIndex_6]];
             if ($grade['average_score'] !== null) {
                 $reportTotalScore += (int) round((float) $grade['average_score']);
             }
@@ -115,7 +144,12 @@
             }
         }
         $religiousRank = static function (string $name): int {
-            foreach (['/qur/i', '/a(k|q)idah/i', '/fi(k|q)/i', '/sejarah|ski/i'] as $rank => $pattern) {
+            $__whileItems_7 = ['/qur/i', '/a(k|q)idah/i', '/fi(k|q)/i', '/sejarah|ski/i'];
+            $__whileKeys_7 = array_keys($__whileItems_7);
+            $__whileIndex_7 = -1;
+            while (++$__whileIndex_7 < count($__whileKeys_7)) {
+                $rank = $__whileKeys_7[$__whileIndex_7];
+                $pattern = $__whileItems_7[$__whileKeys_7[$__whileIndex_7]];
                 if (preg_match($pattern, $name)) {
                     return $rank;
                 }
@@ -128,7 +162,11 @@
 
         // Format isian: "Banjari:Sangat Baik, Futsal:Baik"
         $activityRows = [];
-        foreach (preg_split('/[;,\r\n]+/', (string) ($printStudent['extracurricular'] ?? '')) as $item) {
+        $__whileItems_8 = preg_split('/[;,\r\n]+/', (string) ($printStudent['extracurricular'] ?? ''));
+        $__whileKeys_8 = array_keys($__whileItems_8);
+        $__whileIndex_8 = -1;
+        while (++$__whileIndex_8 < count($__whileKeys_8)) {
+            $item = $__whileItems_8[$__whileKeys_8[$__whileIndex_8]];
             $item = trim($item);
             if ($item === '') {
                 continue;
@@ -200,13 +238,22 @@
                 <?php $subjectNumber = 0; ?>
                 <?php if ($religiousGrades !== []): $subjectNumber = 1; ?>
                     <tr><td class="rapor-number" rowspan="<?= count($religiousGrades) + 1 ?>">1</td><td>Pendidikan Agama Islam</td><td></td><td></td></tr>
-                    <?php foreach ($religiousGrades as $index => $grade): ?>
+                    <?php $__whileItems_9 = $religiousGrades;
+$__whileKeys_9 = array_keys($__whileItems_9);
+$__whileIndex_9 = -1;
+while (++$__whileIndex_9 < count($__whileKeys_9)):
+    $index = $__whileKeys_9[$__whileIndex_9];
+    $grade = $__whileItems_9[$__whileKeys_9[$__whileIndex_9]]; ?>
                         <tr><td><?= chr(65 + $index) ?>. <?= e($grade['subject_name']) ?></td><td class="rapor-score"><?= $grade['average_score'] !== null ? (int) round((float) $grade['average_score']) : '' ?></td><td class="rapor-competency" dir="auto"><?= e($grade['achievement_note']) ?></td></tr>
-                    <?php endforeach; ?>
+                    <?php endwhile; ?>
                 <?php endif; ?>
-                <?php foreach ($otherGrades as $grade): ?>
+                <?php $__whileItems_10 = $otherGrades;
+$__whileKeys_10 = array_keys($__whileItems_10);
+$__whileIndex_10 = -1;
+while (++$__whileIndex_10 < count($__whileKeys_10)):
+    $grade = $__whileItems_10[$__whileKeys_10[$__whileIndex_10]]; ?>
                     <tr><td class="rapor-number"><?= ++$subjectNumber ?></td><td><?= e($grade['subject_name']) ?></td><td class="rapor-score"><?= $grade['average_score'] !== null ? (int) round((float) $grade['average_score']) : '' ?></td><td class="rapor-competency"><?= e($grade['achievement_note']) ?></td></tr>
-                <?php endforeach; ?>
+                <?php endwhile; ?>
                     <tr class="rapor-total"><td colspan="2">Jumlah</td><td class="rapor-score"><?= $reportTotalScore ?></td><td></td></tr>
                 </tbody>
             </table>
@@ -220,9 +267,14 @@
                 <colgroup><col style="width:27pt"><col style="width:156pt"><col style="width:81pt"><col></colgroup>
                 <thead><tr><th>No</th><th>Kegiatan Ekstrakurikuler</th><th>Nilai</th><th>Keterangan</th></tr></thead>
                 <tbody>
-                <?php foreach ($activityRows as $index => [$activityName, $predicate, $description]): ?>
+                <?php $__whileItems_11 = $activityRows;
+$__whileKeys_11 = array_keys($__whileItems_11);
+$__whileIndex_11 = -1;
+while (++$__whileIndex_11 < count($__whileKeys_11)):
+    $index = $__whileKeys_11[$__whileIndex_11];
+    [$activityName, $predicate, $description] = $__whileItems_11[$__whileKeys_11[$__whileIndex_11]]; ?>
                     <tr><th><?= $index + 1 ?></th><td class="rapor-bold"><?= e($activityName) ?></td><td class="rapor-center"><?= e($predicate) ?></td><td><?= e($description) ?></td></tr>
-                <?php endforeach; ?>
+                <?php endwhile; ?>
                 </tbody>
             </table>
             <h2 class="rapor-section">Prestasi</h2>
@@ -257,7 +309,7 @@
             <?php if ($printFooter !== ''): ?><p class="rapor-note"><?= e($printFooter) ?></p><?php endif; ?>
             <footer class="rapor-footer"><span><?= e($pageLabel) ?></span><span>Halaman 2</span></footer>
         </article>
-    <?php endforeach; ?>
+    <?php endwhile; ?>
     <?php if ($pagesToPrint !== []): ?>
         <script src="../assets/qrcode.js"></script>
         <script>
