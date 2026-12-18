@@ -23,45 +23,8 @@ if ($recaptchaPreference && !$recaptchaConfigured) {
     error_log('RDM Lite login blocked: reCAPTCHA is enabled but server keys are missing.');
     $error = 'Verifikasi keamanan belum tersedia. Hubungi administrator untuk memeriksa konfigurasi server.';
 }
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    verify_csrf();
-    if ($recaptchaPreference && !$recaptchaConfigured) {
-        $error = 'Verifikasi keamanan belum tersedia. Login diblokir sampai administrator memperbaiki konfigurasi server.';
-    } elseif ($recaptchaEnabled && !verify_google_recaptcha(
-        (string) ($_POST['g-recaptcha-response'] ?? ''),
-        $recaptchaSecretKey,
-        (string) ($_SERVER['REMOTE_ADDR'] ?? '')
-    )) {
-        $error = 'Verifikasi keamanan gagal atau belum lengkap. Coba lagi.';
-    } else {
-        $username = trim((string) ($_POST['username'] ?? ''));
-        $password = (string) ($_POST['password'] ?? '');
-        $statement = db()->prepare(
-            'SELECT id, username, password_hash, role, full_name
-             FROM users WHERE username = :username AND is_active = 1 LIMIT 1'
-        );
-        $statement->execute(['username' => $username]);
-        $account = $statement->fetch();
-
-        if ($account && password_verify($password, $account['password_hash'])) {
-            session_regenerate_id(true);
-            $_SESSION['user'] = [
-                'id' => (int) $account['id'],
-                'username' => $account['username'],
-                'role' => $account['role'],
-                'full_name' => $account['full_name'],
-            ];
-            $home = [
-                'operator' => 'admin/index.php',
-                'guru' => 'guru/index.php',
-                'wali' => 'guru/index.php',
-                'siswa' => 'siswa/index.php',
-            ];
-            redirect($home[$account['role']] ?? 'index.php');
-        }
-
-        $error = 'Nama pengguna atau kata sandi tidak sesuai.';
-    }
+if ($loginFlash = take_flash()) {
+    $error = $loginFlash['message'];
 }
 $schoolName = db()->query('SELECT school_name FROM school_profile WHERE id = 1')->fetchColumn() ?: 'MTsN Mojosari';
 ?>
@@ -100,7 +63,7 @@ $schoolName = db()->query('SELECT school_name FROM school_profile WHERE id = 1')
             <?php if ($error !== ''): ?>
                 <div class="alert error"><?= e($error) ?></div>
             <?php endif; ?>
-            <form method="post" class="form-stack">
+            <form action="proses-login.php" method="post" class="form-stack">
                 <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
                 <label>Nama pengguna
                     <input name="username" autocomplete="username" required autofocus>
